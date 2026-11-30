@@ -2,7 +2,25 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## 1.0.2
+## 1.0.4
+
+### Fixed
+
+- **`useAction()` is now actually exported.** The README documented it, but the
+  root barrel did not export it (`TS2305` for every consumer who tried).
+  It is the programmatic route-action call with the same automatic
+  invalidation as `useSubmitAction`, without the form state.
+- **`useCacheSnapshot()` warns instead of silently returning an empty
+  snapshot** when `<Router enableCacheSnapshot>` is not set (dev builds,
+  once per session).
+
+### Added
+
+- README `Testing` section: `resetRouterState()` from
+  `clear-safe-router/core` is the documented way to isolate tests (it does
+  not reset `RouterEnv` or `routerConfig`).
+
+## 1.0.3
 
 ### Added
 
@@ -20,6 +38,8 @@ All notable changes to `clear-safe-router` are documented here.
   (was `src/skills/`), so external installers (`npx skills add owner/repo`)
   and the README path agree with the packaged layout.
 
+## 1.0.2
+
 ### Fixed
 
 - **Dev warnings were compiled off in the published bundle.** The adapter read
@@ -35,6 +55,16 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Fixed
 
+- **Dev warnings were compiled off in the published bundle.** The adapter read
+  `import.meta.env.DEV`, which this package's own lib build statically
+  replaces with `false` — so `warnOnUnmatchedRoutes` and
+  `warnOnHiddenChildren` were permanently off for every consumer, while the
+  README claimed they are on in dev. Dev detection now uses the library
+  convention `process.env.NODE_ENV !== 'production'`, which the consumer's
+  own bundler replaces with the consumer's mode; a raw-ESM import without a
+  bundler keeps the warnings off instead of crashing.
+- `smoke-pack` now also fails the release when `dist` references
+  `import.meta.env` — the check that would have caught the 1.0.1 defect.
 - The invalidation miss dev warning now covers both kinds of a silently
   no-op `invalidate()`: an explicit target that matches no route at all
   (e.g. a typo — previously it returned without any report), and a cache-only

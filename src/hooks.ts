@@ -14,6 +14,7 @@ import {
   useRouterSnapshot,
 } from "./runtime";
 import { blockerStateStore, blockedTargetStore } from "./core/state";
+import { routerConfig } from "./core/config";
 import type { CacheSnapshot, RouteStatus as RouterStatus } from "./types";
 
 export const useNavigate = () => routerRuntime.navigate;
@@ -26,7 +27,30 @@ export function useRouteStatus(predicate?: (status: RouterStatus) => boolean) {
   const status = useRouterSnapshot().status;
   return predicate ? predicate(status) : status;
 }
-export const useCacheSnapshot = () => useCacheSnapshotValue() as CacheSnapshot;
+export const useCacheSnapshot = () => {
+  // A silent empty array is the worst kind of failure: the snapshot store is
+  // only populated when the router prop is on. Warn once in dev instead.
+  if (
+    process.env.NODE_ENV !== "production" &&
+    !routerConfig.enableCacheSnapshot &&
+    !cacheSnapshotHintShown
+  ) {
+    cacheSnapshotHintShown = true;
+    console.warn(
+      "[clear-safe-router] useCacheSnapshot() reads nothing until <Router enableCacheSnapshot> is set — the snapshot store is only populated when the flag is on.",
+    );
+  }
+  return useCacheSnapshotValue() as CacheSnapshot;
+};
+let cacheSnapshotHintShown = false;
+
+/** Programmatic route action — the same automatic invalidation as
+ * `useSubmitAction`, without the form/isSubmitting state. */
+export const useAction = (name: string) =>
+  useCallback(
+    (input: Record<string, unknown>) => submitRouteAction(name, input),
+    [name],
+  );
 export const useSearchParams = () => {
   const state = useRouterSnapshot();
   // Stable identities across re-renders with the same search: memoized

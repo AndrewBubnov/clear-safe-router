@@ -850,6 +850,25 @@ const entries = useCacheSnapshot();
 
 Entries appear for in-flight first loads too (`isCached: false, isLoading: true`), and revalidating entries keep `data` so a panel can show the previous value while refreshing.
 
+## Testing
+
+The router is a process-global singleton, so unit tests isolate themselves by
+resetting its state between tests:
+
+```ts
+import { resetRouterState, setRouterConfig } from 'clear-safe-router/core';
+
+afterEach(() => resetRouterState());
+```
+
+`resetRouterState()` clears the cache, flights, errors, scroll map, context and
+blocker state — it does **not** reset `RouterEnv` or `routerConfig`; restore
+those explicitly if a test changed them. `setRouterConfig(tree)` registers a
+route tree without rendering.
+
+For tests that install a memory environment instead of a DOM, see the
+`RouterEnv` section above — the core compiles and runs without a browser.
+
 ### `useBlocker(callback)`
 
 Blocks navigation — including browser Back/Forward — while the callback returns `true`:
