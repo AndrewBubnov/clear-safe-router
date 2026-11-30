@@ -1,10 +1,13 @@
 import { lazy, Suspense } from 'react';
 import { Button as MantineButton } from '@mantine/core';
-import type { ElementProps, LinkProps } from 'clear-safe-router';
+import type { ElementProps, LinkState } from 'clear-safe-router';
+import type { ReactElement } from 'react';
 
 export type NavLinkAs = 'link' | 'mui' | 'mantine';
 
-type LinkAsRenderer = NonNullable<LinkProps['as']>;
+// LinkProps is a union of destination branches; `as` is typed the same on
+// every branch, so spell it out instead of indexing the union.
+type LinkAsRenderer = (props: ElementProps<HTMLAnchorElement>, state: LinkState) => ReactElement;
 
 const linkAs: LinkAsRenderer = (props: ElementProps<HTMLAnchorElement>) => <a {...props} />;
 

@@ -233,6 +233,20 @@ export const loadLocation = async (
       if (!guardFailed) {
     for (const match of matches) {
       if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      // The schema contract is enforced on the commit path even for a fresh
+      // cache hit: garbage in the URL is a route error (D5), not a silent
+      // stale render. The value is not threaded into the loader — loaders keep
+      // the raw string record (see .research/validate-search-design.md D1).
+      const searchSchema = match.route.options.validateSearch;
+      if (searchSchema) {
+        try {
+          searchSchema.parse(Object.fromEntries(new URLSearchParams(location.search)));
+        } catch (error) {
+          loaderErrors.set(match.route.id, toError(error));
+          errors.set(match.route.id, toError(error));
+          break;
+        }
+      }
       try {
         const minDuration =
           match.route.options.minLoaderDuration ??

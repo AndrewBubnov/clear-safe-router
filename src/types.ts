@@ -15,8 +15,9 @@ import {
   type RouteStatus,
   type RouterSnapshot as CoreRouterSnapshot,
   type ScrollRestorationBehavior,
-  type SearchParams,
-  type TypedDestination,
+  type DestinationSearchInput,
+  type SearchOfOptions,
+  type StrictParams,
   type TypedRouterRouteMap,
 } from './core/types';
 import { LAZY_MARKER } from './core/constants';
@@ -45,6 +46,8 @@ export type {
   ScrollRestorationBehavior,
   ScrollRestorationOption,
   SearchParams,
+  SearchSchema,
+  SearchOfOptions,
   SetStateFn,
   Synchronizer,
   TypedDestination,
@@ -60,6 +63,17 @@ export type FileRouteOptions<P extends Record<string, string> = Record<string, s
   pendingFallback?: ReactNode;
   errorFallback?: ComponentType<{ error: Error }> | LazyComponent;
 };
+/** The route's guaranteed-shape search read type: the schema's `parse` return
+ * when the route declares `validateSearch`, the raw string record otherwise. */
+export type SearchFor<Options> = SearchOfOptions<Options>;
+/** What a caller may PASS for a route's search: only the members it wants to
+ * change — the router merges over the current parsed value and applies the
+ * schema's defaults. */
+export type SearchInputFor<Options> = Partial<SearchFor<Options>>;
+export type SearchForId<Id extends RouteId = RouteId> = SearchOfOptions<
+  Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never
+>;
+export type SearchInputForId<Id extends RouteId = RouteId> = Partial<SearchForId<Id>>;
 export type LoaderDataFor<Id> = Id extends keyof TypedRouterRouteMap
   ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap] extends { options: infer Options } ? Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown : unknown
   : unknown;
@@ -67,7 +81,13 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   id: Id;
   options: Options;
   useParams(): ParamsFor<Id>;
-  useSearch(): SearchParams;
+  /** The parsed, defaults-applied search when the route declares
+   * `validateSearch`; the raw string record otherwise. */
+  useSearch(): SearchFor<Options>;
+  /** Merges the partial over the CURRENT parsed value, serializes via the
+   * schema (defaults omitted) and navigates (a full navigation, like
+   * `setSearchParams`). */
+  setSearch(input: Partial<SearchFor<Options>>): void;
   useLoaderData<T = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
@@ -75,12 +95,22 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
 export type RouteApi<Id extends RouteId = RouteId> = {
   id: Id;
   useParams(): ParamsFor<Id>;
-  useSearch(): SearchParams;
+  useSearch(): SearchForId<Id>;
+  setSearch(input: SearchInputForId<Id>): void;
   useLoaderData<T = LoaderDataFor<Id>>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
 };
-export type RouteNode = Omit<FileRouteDefinition, 'options'> & { options: FileRouteOptions<any>; path: string; children: RouteNode[] };
+// The tree constraint is permissive on purpose: a concrete definition's
+// `useSearch` is as typed as its schema, so the structural node type only
+// promises "something readable/writable", not the exact shape.
+export type RouteNode = Omit<FileRouteDefinition, 'options' | 'useSearch' | 'setSearch'> & {
+  options: FileRouteOptions<any>;
+  path: string;
+  children: RouteNode[];
+  useSearch(): unknown;
+  setSearch(input: Record<string, unknown>): void;
+};
 /** Adapter-instantiated snapshots: matches carry the full route object with
  * view fields and hook methods, so components read them without casts. */
 export type RouteMatch = CoreRouteMatch<RouteNode>;
@@ -129,9 +159,9 @@ export type ElementProps<T extends HTMLElement = HTMLElement> = {
 } & Record<`data-${string}` | `aria-${string}`, unknown>;
 
 export type LinkState = { isActive: boolean; isPending: boolean };
-export type LinkDestination = TypedDestination<NonRoot<RouteId>> | ({ toRaw: string; params?: Record<string, string | number> } & NavigateOptions);
-type NonRoot<Id> = Id extends '__root__' ? never : Id;
-export type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'style' | 'className'> & {
+/** Everything a Link needs regardless of how the target is given — one flat
+ * object so both destination branches below are FULL prop types. */
+type LinkCore = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'style' | 'className'> & Omit<NavigateOptions, 'search'> & {
   prefetch?: DefaultPrefetch;
   hoverPrefetchDelay?: number;
   className?: string | ((state: LinkState) => string);
@@ -141,4 +171,22 @@ export type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | '
   beforeNavigate?(): Promise<void>;
   exact?: boolean;
   as?: (props: ElementProps<any>, state: LinkState) => ReactElement;
-} & LinkDestination;
+};
+/** A mapped union of FULL prop types (not an intersection): each allowed `to`
+ * is its own member, so a wrong target errors on the exact member — missing
+ * param, excess param, wrong search key — instead of hiding behind the anchor
+ * props intersection. */
+type TypedLinkProps<To extends RouteId> = {
+  [K in To]: LinkCore & { to: K } & StrictParams<K> & { search?: DestinationSearchInput<K> };
+}[To];
+export type NonRoot<Id> = Id extends '__root__' ? never : Id;
+export type LinkProps<To extends RouteId = NonRoot<RouteId>> =
+  | TypedLinkProps<To>
+  | (LinkCore & {
+      toRaw: string;
+      to?: undefined;
+      params?: Record<string, string | number>;
+      search?: string | Record<string, string | number | boolean | null | undefined>;
+    });
+/** Kept as an alias for destination-only contexts (runtime helpers). */
+export type LinkDestination<To extends RouteId = NonRoot<RouteId>> = LinkProps<To>;

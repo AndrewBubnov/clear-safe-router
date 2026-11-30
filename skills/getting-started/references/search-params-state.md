@@ -54,6 +54,41 @@ loader: ({ location }) => {
 };
 ```
 
+## Typed search: `validateSearch`
+
+When the query has a fixed shape, declare a schema on the route instead of
+string-munging in every component:
+
+```tsx
+export const Route = createFileRoute('/playground/filters')({
+	validateSearch: {
+		// parse applies defaults — its return type is what components read.
+		parse: (raw: Record<string, string>): TaskFilters => ({
+			q: raw.q ?? '',
+			status: raw.status === 'open' || raw.status === 'done' ? raw.status : 'all',
+			page: Math.max(1, Number(raw.page) || 1),
+		}),
+		// serialize omits defaults so a default state is a clean URL.
+		serialize: (value: TaskFilters) => ({
+			...(value.q ? { q: value.q } : {}),
+			...(value.status !== 'all' ? { status: value.status } : {}),
+			...(value.page !== 1 ? { page: value.page } : {}),
+		}),
+	},
+});
+
+const search = Route.useSearch(); // TaskFilters, defaults applied
+Route.setSearch({ page: 2 });     // typed partial, merged over the current value
+<Link to="/playground/filters" search={{ q: 'row' }} /> // checked against the schema
+```
+
+Contract: `parse` runs on the commit path (even on a fresh cache hit) — a
+throwing schema is a route error (`errorFallback`); the **loader keeps raw
+strings** and parses on its own; routes without a schema keep the raw string
+record and the permissive `search` shapes. Use the schema for fixed-shape
+query state (q/page/sort/tab); use raw `setSearchParams` for open-ended or
+multi-value params.
+
 ## Common mistakes
 
 - **Debouncing per keystroke.** Each `setSearchParams` is a navigation; commit

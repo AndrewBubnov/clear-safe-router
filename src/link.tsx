@@ -1,11 +1,13 @@
 import { useEffect, useRef, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode, type MouseEvent } from 'react';
-import type { DefaultPrefetch, ElementProps, LinkProps, LinkState } from './types';
+import type { DefaultPrefetch, ElementProps, LinkProps, LinkState, NonRoot, RouteId } from './types';
 import { resolveTarget, routerConfig, routerRuntime, useLinkState } from './runtime';
 import { getRouterEnv } from './core/env';
 
 const isMobile = () => getRouterEnv().isSmallTouchDevice();
 
-export const Link = (props: LinkProps) => {
+/** Generic over the target id: a literal `to` narrows `params`/`search` to that
+ * one route's shapes, so a bad target errors on the exact member. */
+export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>) => {
   const {
     to, toRaw, params, search, state, replace, onClick: onClickProp, onMouseEnter: onMouseEnterProp, onMouseLeave: onMouseLeaveProp, target, download,
     children, className: classNameInput, activeClassName = 'active-link', pendingClassName = 'pending-link', style: styleInput,

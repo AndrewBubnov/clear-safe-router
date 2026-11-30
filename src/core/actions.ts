@@ -35,6 +35,7 @@ import {
   clearCacheAndFlights,
 } from "./cache";
 import {
+  formatSearch,
   matchRoutes,
   splitLocation,
   resolveTarget,
@@ -450,6 +451,29 @@ export const updateSearchParams = (
   // guards, scroll, prevLocation and polling/GC re-arming are loadLocation's
   // contract.
   void loadLocation(location);
+};
+export const updateRouteSearch = (
+  id: string,
+  partial: Record<string, unknown>,
+) => {
+  const match = snapshot().matches.find((entry) => entry.route.id === id);
+  if (!match)
+    throw new Error(
+      `[clear-safe-router] setSearch("${id}"): route is not in the active chain`,
+    );
+  const raw = Object.fromEntries(new URLSearchParams(snapshot().location.search));
+  const schema = match.route.options.validateSearch;
+  // Merge over the CURRENT parsed value (not over the defaults): the caller
+  // changes what it passes, the rest of the URL state survives. Without a
+  // schema the raw record is the current value, so the semantics hold for
+  // schema-less routes too.
+  const merged = {
+    ...(schema ? schema.parse(raw) : raw),
+    ...partial,
+  } as Record<string, string | number | boolean | null | undefined>;
+  const search = schema ? schema.serialize(merged) : merged;
+  const formatted = formatSearch(search);
+  void loadLocation({ ...snapshot().location, search: formatted });
 };
 export const submitRouteAction = async (
   name: string,

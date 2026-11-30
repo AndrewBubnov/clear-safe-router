@@ -2,6 +2,41 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.1.0
+
+### Added
+
+- **`validateSearch` — typed search params.** A route can declare a search
+  schema: `parse` turns the raw query into a typed object with defaults
+  (throwing on garbage — that failure is a route error, rendered by
+  `errorFallback`, and enforced on every navigation including fresh cache
+  hits), `serialize` writes the typed value back omitting defaults so a
+  default state is a clean URL. Reads and writes are typed end-to-end:
+  `Route.useSearch()` / `getRoute().useSearch()` return the schema's parsed
+  object; `Route.setSearch(partial)` (new) merges a typed partial over the
+  current parsed value and navigates like `setSearchParams`; `Link` and
+  `useNavigate` check `search` against the target route's schema. The types
+  flow through the existing route registry — no codegen changes. Routes
+  without a schema are unchanged: `useSearch()` still returns the raw string
+  record and `search` still accepts anything `formatSearch` eats. Like
+  TanStack Router, the loader keeps receiving raw strings and parses on its
+  own.
+- **Readable `Link` errors for a wrong target.** `Link`'s props are now a
+  union of full prop types instead of an intersection: a params error names
+  the exact route and the exact missing/excess key (`Property 'params' is
+  missing … required in '{ params: … productId: string }'`, `params:
+  {tab: string} is not assignable to 'undefined'` for excess params on a
+  static route) instead of the old `Property 'to' does not exist`; an unknown
+  route ID now lists every allowed ID in the message.
+
+### Changed
+
+- `Link` is generic over the target route ID (`<Link to="…">` narrows
+  `params`/`search` to that one route's shapes).
+- `getRoute(...)` gains `setSearch`, matching the route object.
+- Core additions (all in `clear-safe-router/core`): `SearchSchema`,
+  `SearchOfOptions`, `updateRouteSearch`, `StrictParams` export.
+
 ## 1.0.6
 
 ### Changed

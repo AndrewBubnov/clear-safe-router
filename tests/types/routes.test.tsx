@@ -1,5 +1,6 @@
 import { getRoute, Link, useNavigate } from '../../src';
 import { Route as CatchAllRoute } from '../../playground/routes/$';
+import { Route as FiltersRoute, type TaskFilters } from '../../playground/routes/playground/filters';
 import { Route as ProductRoute } from '../../playground/routes/playground/cache/product/$productId';
 
 const validStatic = <Link to="/playground/settings">Settings</Link>;
@@ -50,4 +51,21 @@ const apiWrongParam: string = itemRouteApi.useParams().bogus;
 // @ts-expect-error params shape must match the route ID
 const apiParamsWrongShape: { nestId: string; bogus: string } = itemRouteApi.useParams();
 
-void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape];
+// validateSearch: useSearch is the schema's parse output with defaults applied.
+const filtersSearch: TaskFilters = FiltersRoute.useSearch();
+// @ts-expect-error typed search — `page` is a number, not a string
+const filtersSearchWrong: string = FiltersRoute.useSearch().page;
+// setSearch takes a typed partial and merges over the current parsed value.
+FiltersRoute.setSearch({ page: 2 });
+FiltersRoute.setSearch({ q: 'row', status: 'low stock' });
+// @ts-expect-error setSearch rejects unknown members
+FiltersRoute.setSearch({ bogus: 1 });
+// Link search is typed by the target route's schema.
+const typedSearchLink = <Link to="/playground/filters" search={{ q: 'row' }} />;
+const rawSearchLink = <Link to="/playground/filters" search="?q=row" />;
+// @ts-expect-error Link search members are typed by the schema
+const wrongSearchLink = <Link to="/playground/filters" search={{ page: 'two' }} />;
+// navigate() derives the same typed search from the route registry.
+const typedSearchNavigate = () => useNavigate()({ to: '/playground/filters', search: { q: 'row' } });
+
+void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, filtersSearch, filtersSearchWrong, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate];

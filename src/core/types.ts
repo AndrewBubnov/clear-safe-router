@@ -22,6 +22,24 @@ export type Synchronizer = <T>(subscribe: (updater: () => void) => () => void, g
 
 export type RouteId = keyof TypedRouterRouteMap extends never ? string : keyof TypedRouterRouteMap & string;
 
+/** Typed search contract for a route. `parse` turns the raw query into the
+ * route's read type and MUST apply defaults (its return type is the
+ * guaranteed-shape the components read); it throws on garbage — a route
+ * error. `serialize` writes the read type back to the URL and MUST omit
+ * defaults, so `?page=2` alone stays a clean URL. */
+export type SearchSchema<Output = unknown> = {
+  parse: (raw: SearchParams) => Output;
+  serialize: (value: Output) => Record<string, string | number | boolean | null | undefined>;
+};
+/** Extracts a route's guaranteed-shape read type from its options: the schema's
+ * `parse` return type when a schema is declared, the raw string record when it
+ * is not. */
+export type SearchOfOptions<Options> = Options extends {
+  validateSearch: { parse: (...args: never[]) => infer Output };
+}
+  ? Awaited<Output>
+  : SearchParams;
+
 export type BlockerState = 'blocked' | 'unblocked' | 'charged';
 export type SearchParams = Record<string, string>;
 export type RouteStatus = 'idle' | 'pending' | 'active' | 'optimistic' | 'error';
@@ -58,6 +76,11 @@ export type ScrollRestorationOption = boolean | string[];
  * adapter's `FileRouteOptions`; the core reads only this subset.
  */
 export type RouteLogicOptions<P extends Record<string, string> = Record<string, string>> = {
+  /** Typed search contract. The parse return type is what `Route.useSearch()`
+   * and `Link`'s `search` prop derive their types from; the loader keeps
+   * receiving the raw string record (parse your own object in the loader, like
+   * TanStack does). A `parse` throw is a route error. */
+  validateSearch?: SearchSchema<any>;
   loader?: (args: LoaderArgs<P>) => unknown | Promise<unknown>;
   beforeLoad?: (args: BeforeLoadArgs<P>) => void | Promise<void>;
   afterLoad?: (args: Omit<RouteHookArgs<P>, 'redirect' | 'setContext'>) => void | Promise<void>;
@@ -119,8 +142,21 @@ type ParamForSegment<Segment extends string> = Segment extends '$' ? { _splat: s
 type ParamsFromSegments<Segments extends string> = Segments extends `${infer Head}/${infer Tail}` ? ParamForSegment<Head> & ParamsFromSegments<Tail> : ParamForSegment<Segments>;
 export type ParamsFor<Id extends string> = ParamsFromSegments<Id extends `/${infer Rest}` ? Rest : Id>;
 type NonRoot<Id> = Id extends '__root__' ? never : Id;
-type StrictParams<Id extends RouteId> = keyof ParamsFor<Id> extends never ? { params?: never } : { params: ParamsFor<Id> };
-export type TypedDestination<Id extends RouteId = NonRoot<RouteId>> = Id extends RouteId ? { to: Id } & StrictParams<Id> & NavigateOptions : never;
+export type StrictParams<Id extends RouteId> = keyof ParamsFor<Id> extends never ? { params?: never } : { params: ParamsFor<Id> };
+/** What a caller may pass as `search` when navigating to `Id`: permissive
+ * (anything `formatSearch` eats) when the route has no schema, otherwise the
+ * schema's Partial read type (the router merges over the current parsed value
+ * and applies defaults) — plus the permissive forms for free-form writes. */
+export type DestinationSearchInput<Id extends RouteId> =
+  SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never> extends SearchParams
+    ? string | Record<string, string | number | boolean | null | undefined>
+    : string | Partial<SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never>>;
+/** A mapped union (not a distributive conditional): every allowed `to` stays
+ * a visible member, so a wrong-target error names all routes and the real
+ * reason (missing param, excess param) instead of collapsing to one member. */
+export type TypedDestination<Id extends RouteId = NonRoot<RouteId>> = {
+  [K in Id]: { to: K } & StrictParams<K> & Omit<NavigateOptions, 'search'> & { search?: DestinationSearchInput<K> };
+}[Id];
 
 export type NavigateTarget = TypedDestination | string | -1 | ({ toRaw: string } & NavigateOptions);
 export type RouterRuntime = {

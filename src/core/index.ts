@@ -50,6 +50,7 @@ export {
   resetRouterState,
   setupRevalidation,
   updateSearchParams,
+  updateRouteSearch,
   submitRouteAction,
 } from './actions';
 export { captureScroll, applyScrollRestoration, restoreScrollNow } from './scroll';

@@ -1,5 +1,5 @@
-import type { FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId } from '../types';
-import { useRouteData } from '../runtime';
+import type { FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId, SearchFor, SearchForId } from '../types';
+import { updateRouteSearch, useRouteData } from '../runtime';
 
 type LoaderData<Options> = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown;
 type FileDefinition<Id extends RouteId, Options extends FileRouteOptions<ParamsFor<Id>>> = FileRouteDefinition<Id, Options>;
@@ -8,7 +8,10 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
   id,
   options,
   useParams: () => useRouteData(id).params as ParamsFor<Id>,
-  useSearch: () => useRouteData(id).search,
+  // Parsed + defaults applied by the route schema when one is declared (the
+  // parse runs on the commit path and at read time); the cast carries the type.
+  useSearch: () => useRouteData(id).search as SearchFor<Options>,
+  setSearch: (input) => updateRouteSearch(id, input as Record<string, unknown>),
   useLoaderData: <T = LoaderData<Options>>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {
@@ -20,7 +23,8 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
 export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   id,
   useParams: () => useRouteData(id).params as ParamsFor<Id>,
-  useSearch: () => useRouteData(id).search,
+  useSearch: () => useRouteData(id).search as SearchForId<Id>,
+  setSearch: (input) => updateRouteSearch(id, input as Record<string, unknown>),
   useLoaderData: <T = unknown>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {

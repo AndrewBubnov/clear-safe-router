@@ -15,9 +15,23 @@ export const useRouteData = (id: string) => {
   // Selector subscription: re-renders only when THIS route's data value changes,
   // so polling ticks on other routes/keys stay invisible here.
   const data = useSyncExternalStore(dataStore.subscribe, () => (key ? dataStore.getState().get(key) : undefined), () => (key ? dataStore.getState().get(key) : undefined));
+  // Search read type: the route schema's parse output (defaults applied) when
+  // the route declares one, the raw string record otherwise. The commit path
+  // already turned a throwing schema into a route error, so this fallback is
+  // only for loaderless schema routes caught mid-error state.
+  const search = (() => {
+    const raw = Object.fromEntries(new URLSearchParams(state.location.search));
+    const schema = match?.route.options.validateSearch as { parse(raw: Record<string, string>): unknown } | undefined;
+    if (!schema) return raw;
+    try {
+      return schema.parse(raw);
+    } catch {
+      return raw;
+    }
+  })();
   return {
     params: match?.params ?? {},
-    search: Object.fromEntries(new URLSearchParams(state.location.search)),
+    search,
     data,
     status: state.status,
     error: state.errors.get(id),

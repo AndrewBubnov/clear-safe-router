@@ -31,6 +31,7 @@ Most React routers ask you to choose: central route config *or* file-based route
 
 - **File-based routing** — routes defined by files, generated into a typed route tree
 - **Compile-time type safety** — typed `Link`, `navigate`, `useParams`, `useLoaderData` with route-existence and param checking
+- **Typed search params** — `validateSearch` turns the URL query into a typed object with defaults: `Route.useSearch()` is typed, `Link`'s `search` and `Route.setSearch()` are checked against the schema
 - **Nested routes & layouts** — layouts stack outermost-first and stay mounted across child navigation
 - **Data loading** — built-in loaders with TTL-based caching (`staleTime`), LRU eviction (`maxCacheSize`), garbage collection (`gcTime`)
 - **Route actions** — mutations with automatic invalidation
@@ -301,6 +302,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 |--------|------|-------------|
 | `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically |
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
+| `validateSearch` | `{ parse(raw: Record<string, string>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined> }` | Typed search contract — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
 | `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders |
 | `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void | Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
@@ -345,7 +347,7 @@ The `loader` additionally receives:
 import { Route } from './routes/products/$productId';
 
 Route.useParams();       // { productId: string } — typed
-Route.useSearch();       // Record<string, string>
+Route.useSearch();       // the schema's parsed object when the route declares validateSearch, Record<string, string> otherwise
 Route.useLoaderData();   // loader return type — inferred, no generics needed
 Route.useRouteStatus();  // 'idle' | 'pending' | 'active' | 'optimistic' | 'error'
 Route.useErrors();       // { loaderError, beforeLoadError } — this route's failures
@@ -437,7 +439,7 @@ Catch-all routes take their special param:
 | `to` | route ID (typed) | required (unless `toRaw`) | Target route ID; must exist in the generated registry |
 | `toRaw` | `string` | required (unless `to`) | Raw URL escape hatch |
 | `params` | `Record<string, string \| number>` | required for `$segments` | Segment values (URL-encoded). Missing params throw at runtime and fail type checking |
-| `search` | `string \| Record<string, string \| number \| boolean \| null \| undefined>` | `undefined` | Query string or object appended to the target |
+| `search` | `string \| Record<string, string \| number \| boolean \| null \| undefined>` — a `Partial` of the target schema's read type when the target declares `validateSearch` | `undefined` | Query string or object appended to the target — see [Typed search](#typed-search-validatesearch) |
 | `state` | `unknown` | `undefined` | Arbitrary value attached to the history entry |
 | `replace` | `boolean` | `false` | Replace the history entry instead of pushing |
 | `exact` | `boolean` | `false` | When `false`, the link is also active on nested URLs (`/settings` active at `/settings/profile`) |
@@ -594,6 +596,75 @@ What stops working for routes whose data lives in an external cache — these ar
 - `resetRouterState()` doesn't clear the external cache — its lifecycle belongs to the app.
 
 A live demo of this recipe lives in the playground: `/playground/cache/external/CLR` (see `playground/routes/playground/cache/external/$extId.tsx` and `playground/pages/ExternalCachePage.tsx`).
+
+## Typed search (`validateSearch`)
+
+Search state deserves types too. Declare a schema on a route and the URL query becomes a typed object — read, written and linked with full checking:
+
+```tsx
+// routes/playground/filters.tsx
+export type TaskFilters = { q: string; status: 'all' | 'open' | 'done'; page: number };
+
+export const filtersSchema = {
+  // parse applies defaults — its return type is the guaranteed shape the
+  // components read. Throw on garbage: a parse failure is a route error.
+  parse: (raw: Record<string, string>): TaskFilters => ({
+    q: raw.q ?? '',
+    status: raw.status === 'open' || raw.status === 'done' ? raw.status : 'all',
+    page: Math.max(1, Number(raw.page) || 1),
+  }),
+  // serialize writes back — omit defaults so a default state is a clean URL.
+  serialize: (value: TaskFilters) => {
+    const out: Record<string, string | number | boolean | null | undefined> = {};
+    if (value.q) out.q = value.q;
+    if (value.status !== 'all') out.status = value.status;
+    if (value.page !== 1) out.page = value.page;
+    return out;
+  },
+};
+
+export const Route = createFileRoute('/playground/filters')({
+  validateSearch: filtersSchema,
+  // ...
+});
+```
+
+**Read — typed with defaults:**
+
+```tsx
+const search = Route.useSearch(); // TaskFilters — { q: string; status: ...; page: number }
+search.page;                      // number, never undefined
+```
+
+**Write — typed partials, merged over the current parsed value:**
+
+```tsx
+Route.setSearch({ page: 2 });        // q and status survive, URL keeps them
+Route.setSearch({ page: 1 });        // back to the default — omitted from the URL
+// @ts-expect-error: unknown search members are compile errors
+Route.setSearch({ bogus: 1 });
+```
+
+`setSearch` performs a full navigation (a history entry, the loader re-runs with the updated query, the result is cached per `pathname + search`) — the same semantics as [`setSearchParams`](#usesearchparams), but the values are typed and the schema serializes them.
+
+**Link and `navigate` — checked against the target route's schema:**
+
+```tsx
+<Link to="/playground/filters" search={{ q: 'row' }} />
+<Link to="/playground/filters" search={{ page: 'two' }} />
+// ❌ compile error: page is a number
+```
+
+The schema lives on the route definition, so every API that targets the route — `Link`, `useNavigate`, `getRoute(...)` — derives the same `search` type from the generated registry. No codegen changes, no extra configuration.
+
+**The contract:**
+
+- `parse` runs on the commit path for every navigation to the route — even on a fresh cache hit — so a throwing schema is a route error (`errorFallback`), not a silent stale render.
+- The **loader keeps receiving the raw string record** (`search: Record<string, string>`): parse your own object there when the loader needs it — the same shape TanStack Router hands its loaders.
+- `Route.setSearch` merges the partial over the **current parsed value**; `Link`'s `search` replaces the query of its target.
+- Routes **without** a schema are unchanged: `useSearch()` returns the raw string record and `search` accepts anything `formatSearch` eats — including numbers.
+
+**`validateSearch` vs `useSearchParams()`.** On a route with a schema, prefer `Route.useSearch()` / `Route.setSearch()` — the typed object with defaults is easier to read and write correctly. The global `useSearchParams()` stays the tool for what the flat schema cannot express: **multi-value params** (`getSearchParams('brand')` → `string[]` via `getAll` — repeated keys collapse in a schema's raw record, and `serialize` cannot emit them), schema-less and free-form query state, and components that write the current location's search without knowing the route. Params differ from search here: `useParams` is always typed by the registry, so the global raw hook was removed entirely — search is typed only when a schema is declared.
 
 ## Retry
 

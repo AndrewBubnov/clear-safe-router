@@ -220,6 +220,7 @@ export const fetchTableData = async ({ location }: { location: { pathname: strin
 	const params = new URLSearchParams(location.search);
 	const q = (params.get('q') ?? '').trim().toLowerCase();
 	const brands = params.getAll('brand');
+	const status = params.get('status');
 	const sortParam = params.get('sort') ?? 'id';
 	const sort = (TABLE_COLUMNS as readonly string[]).includes(sortParam) ? sortParam : 'id';
 	const desc = params.get('dir') === 'desc';
@@ -228,6 +229,11 @@ export const fetchTableData = async ({ location }: { location: { pathname: strin
 	let rows = TABLE_ROWS;
 	if (brands.length) {
 		rows = rows.filter(row => brands.includes(row.brand));
+	}
+	// The typed-filters demo narrows by row status; the raw search demo never
+	// sets `status`, so this is invisible there.
+	if (status) {
+		rows = rows.filter(row => row.status === status);
 	}
 	if (q) {
 		rows = rows.filter(row =>
