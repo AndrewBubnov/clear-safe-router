@@ -19,19 +19,20 @@ before any code. Nothing here is implemented yet.
 - Cache key: `routeId|/ownPath+canonicalSearch` — raw strings, and it stays
   that way (see D6).
 
-## 1. API shape (proposal)
+## 1. API shape (proposal; signatures as implemented — see §0 for revisions)
 
 ```tsx
 export const Route = createFileRoute('/tasks/')({
   validateSearch: {
     // URL -> typed object. MUST apply defaults: its return type is the
-    // guaranteed-shape read type. Throw on garbage — the route errors.
-    parse: (raw: Record<string, string>): TaskFilters => parseTaskFilters(raw),
+    // guaranteed-shape read type. Repeated keys arrive as arrays
+    // (?brand=a&brand=b -> ['a', 'b']). Throw on garbage — the route errors.
+    parse: (raw: Record<string, string | string[]>): TaskFilters => parseTaskFilters(raw),
     // typed object -> URL. MUST omit defaults (so "?page=2" alone is a clean
-    // URL, matching the experiment app's toSearchParams).
-    serialize: (value: TaskFilters): Record<string, string> => toSearchParams(value),
+    // URL). Arrays serialize back as repeated keys.
+    serialize: (value: TaskFilters): Record<string, string | number | boolean | null | undefined | (string | number)[]> => toSearchParams(value),
   },
-  loader: ({ search }) => loadTasks(search), // search: TaskFilters
+  loader: ({ search }) => loadTasks(search), // search stays Record<string, string> (D1)
 });
 ```
 
@@ -73,9 +74,11 @@ as `const` — zero codegen changes: the registry augmentation
 exactly like loader data does today. `getRoute<Id>` needs the registry-mapped
 variant (`LoaderDataFor`-style conditional over `TypedRouterRouteMap`).
 
-Link's `search` prop for a known `to`:
-`search?: string | SearchInputFor<To> | Record<string, string | number | boolean | null | undefined>`
-— the last member keeps today's escape hatch (and `toRaw` stays fully raw).
+Link's `search` prop for a known `to` (as implemented):
+`string | (Partial<SearchFor<To>> & Record<string, unknown>)` — the index-
+signature member keeps the free-form escape hatch (and `toRaw` stays fully
+raw); wrong typed members stay compile errors, unknown keys ride through the
+write path untouched (§0).
 The Link props restructure that makes these types produce readable errors is
 part of this release (§5).
 
