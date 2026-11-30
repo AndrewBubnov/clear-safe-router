@@ -68,6 +68,18 @@ const findRouteNode = (
   }
   return undefined;
 };
+// `parse({})` is memoized per schema object: Link renders on every keystroke
+// and the defaults don't change while the schema object is alive. WeakMap —
+// no leak when a schema definition is replaced.
+const schemaDefaults = new WeakMap<object, Record<string, unknown>>();
+const defaultsFor = (schema: { parse(raw: never): unknown }): Record<string, unknown> => {
+  let defaults = schemaDefaults.get(schema);
+  if (!defaults) {
+    defaults = schema.parse({} as never) as Record<string, unknown>;
+    schemaDefaults.set(schema, defaults);
+  }
+  return defaults;
+};
 /** Canonical URL search for a typed search partial, produced by the TARGET
  * route's own schema: defaults from `parse({})`, the partial merged over
  * them, `serialize` back. `Link` and `navigate({ to, search })` share this
@@ -82,7 +94,7 @@ export const serializeRouteSearch = (
   const schema = findRouteNode(routesRef.current, id)?.options
     .validateSearch;
   if (!schema) return null;
-  const defaults = schema.parse({}) as Record<string, unknown>;
+  const defaults = defaultsFor(schema as { parse(raw: never): unknown });
   const partial =
     typeof search === "object" && search !== null
       ? (search as Record<string, unknown>)
@@ -532,7 +544,8 @@ export const updateRouteSearch = (
     current = schema ? schema.parse(raw) : raw;
   } catch (error) {
     if (!schema) throw error;
-    current = schema.parse({});
+    // Recovery path: merge over the defaults (memoized) instead of throwing.
+    current = defaultsFor(schema as { parse(raw: never): unknown });
   }
   const merged = {
     ...current,

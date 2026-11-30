@@ -87,10 +87,21 @@ declare module 'clear-safe-router/core' {
         };
       };
     };
+    '/probe/range-schema': {
+      options: {
+        validateSearch: {
+          parse: (raw: Record<string, string | string[]>) => { range: { from: number; to: number } };
+          serialize: (value: { range: { from: number; to: number } }) => Record<string, string>;
+        };
+      };
+    };
   }
 }
 const identitySchemaLink = <Link to="/probe/identity-schema" search={{ q: 'row' }} />;
+// Non-scalar typed values (which serialize encodes) pass through Link too —
+// the free-form record side is Record<string, unknown>, not scalar-only.
+const rangeSchemaLink = <Link to="/probe/range-schema" search={{ range: { from: 1, to: 2 } }} />;
 // @ts-expect-error a string-schema route still rejects numbers
 const identitySchemaWrong = <Link to="/probe/identity-schema" search={{ q: 1 }} />;
 
-void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong];
+void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];

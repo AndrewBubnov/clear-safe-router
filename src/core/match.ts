@@ -140,9 +140,11 @@ export const interpolate = (to: string, params?: Record<string, string | number>
     return name === "_splat" ? encoded.replace(/%2F/g, "/") : encoded;
   });
 };
-export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Record<string, string | number>; search?: string | WritableSearch; state?: unknown }) => {
+export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Record<string, string | number>; search?: string | WritableSearch | Record<string, unknown>; state?: unknown }) => {
   const split = splitLocation(target.toRaw ?? interpolate(target.to ?? '/', target.params));
-  return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search) : split.search, state: target.state };
+  // Non-scalar values in a free-form record degrade like any formatSearch
+  // input (String()-ified) — schema routes canonicalize before this call.
+  return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search as string | WritableSearch) : split.search, state: target.state };
 };
 export const toError = (error: unknown) => error instanceof Error ? error : new Error(String(error));
 export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>

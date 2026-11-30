@@ -158,12 +158,14 @@ export type HasSearchSchema<Options> = Options extends { validateSearch: SearchS
 /** What a caller may pass as `search` when navigating to `Id`. Without a
  * schema: permissive (anything `formatSearch` eats). With a schema: the
  * schema's Partial read type — wrong member types are compile errors —
- * intersected with a permissive record so free-form keys (`utm=…`) are
- * admitted; the write path carries them through untouched. A `string` is
- * always accepted as the raw escape hatch. */
+ * intersected with `Record<string, unknown>` so free-form keys (`utm=…`)
+ * and non-scalar typed values (which `serialize` knows how to encode) are
+ * admitted; the write path carries unknown keys through untouched. The cost
+ * of the index signature: a typo in a typed key is no longer an excess-
+ * property error. A `string` is always accepted as the raw escape hatch. */
 export type DestinationSearchInput<Id extends RouteId> =
   HasSearchSchema<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never> extends true
-    ? string | (Partial<SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never>> & Record<string, WritableSearchValue>)
+    ? string | (Partial<SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never>> & Record<string, unknown>)
     : string | Record<string, string | number | boolean | null | undefined>;
 /** A mapped union (not a distributive conditional): every allowed `to` stays
  * a visible member, so a wrong-target error names all routes and the real

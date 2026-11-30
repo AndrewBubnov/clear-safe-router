@@ -1,6 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode, type MouseEvent } from 'react';
 import type { DefaultPrefetch, ElementProps, LinkProps, LinkState, NonRoot, RouteId } from './types';
-import { resolveTarget, routerConfig, routerRuntime, serializeRouteSearch, useLinkState } from './runtime';
+import { resolveTarget, routerConfig, routerRuntime, useLinkState } from './runtime';
+// In-package deep import: the canonicalizer is an internal helper, not part of
+// the public barrels.
+import { serializeRouteSearch } from './core/actions';
 import { getRouterEnv } from './core/env';
 
 const isMobile = () => getRouterEnv().isSmallTouchDevice();
@@ -36,7 +39,12 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
       // partial. Without a schema the permissive shapes go to formatSearch.
       const serializedSearch =
         to !== undefined && search && typeof search === 'object'
-          ? serializeRouteSearch(to, search) ?? search
+          ? // ?? search: serializeRouteSearch returns null when the target has
+            // no schema — and when it cannot be found YET (a Link rendered
+            // before <Router> mounts / setRouterConfig runs gets a plain
+            // formatSearch href until the router's render replaces it; niche,
+            // but the canonical URL always wins from the next render on).
+            serializeRouteSearch(to, search) ?? search
           : search;
       return resolveTarget({ to: to as string | undefined, toRaw, params, search: serializedSearch, state });
     } catch (error) {

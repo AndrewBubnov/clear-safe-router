@@ -38,8 +38,9 @@ All notable changes to `clear-safe-router` are documented here.
   has. Keys the schema does not read ride along untouched: `setSearch`
   preserves the rest of the current URL (`utm_source`, sibling-route params),
   `Link`/`navigate` preserve free-form keys passed alongside the typed ones
-  (admitted by the `search` prop's type via a permissive record member that
-  keeps wrong typed members as compile errors).
+  (admitted by the `search` prop's type via an
+  index-signature member that keeps wrong typed members as compile errors and
+  admits non-scalar values `serialize` can encode).
 - **Readable `Link` errors for a wrong target.** `Link`'s props are now a
   union of full prop types instead of an intersection: a params error names
   the exact route and the exact missing/excess key (`Property 'params' is

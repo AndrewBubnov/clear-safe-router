@@ -3,9 +3,10 @@ import type { RouterSnapshot } from '../types';
 import { blockerStateStore, blockedTargetStore, cacheSnapshotStore, contextStore, dataStore, loaderErrors, beforeLoadErrors, routeKey, snapshot, subscribe } from '../core/state';
 import { rawSearchParams } from '../core/match';
 
-// One memo slot per schema object (stable per route definition; resetRouterState
-// does not touch it) — a handful of entries, capped defensively.
-const searchCache = new Map<object, { search: string; value: unknown }>();
+// One memo slot per schema object (stable while the route definition is
+// alive; WeakMap lets replaced schemas go). Entries are bounded by the
+// number of distinct schema objects — no leak, no cap needed.
+const searchCache = new WeakMap<object, { search: string; value: unknown }>();
 
 const getSnapshot = () => snapshot();
 // The runtime object IS the adapter's snapshot (routes carry view fields and
