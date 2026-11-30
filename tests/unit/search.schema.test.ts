@@ -13,7 +13,7 @@ import {
 } from '../../src/core/actions';
 import { snapshot } from '../../src/core/state';
 import { setRouterEnv, nullEnv, type RouterEnv } from '../../src/core/env';
-import type { RouteNode, SearchSchema } from '../../src/core/types';
+import type { RouteNode, RawSearchParams, SearchSchema } from '../../src/core/types';
 
 /** In-memory history: writes land on a local stack, nothing else (same shape
  * as the one in headless.env.test.ts — each core test file is self-contained). */
@@ -48,13 +48,18 @@ const memoryEnv = (): RouterEnv & { stack: string[]; currentUrl(): string } => {
 
 const node = (id: string, path: string, options: RouteNode['options'] = {}, children: RouteNode[] = []): RouteNode => ({ id: id as RouteNode['id'], path, options, children });
 
-type Filters = { q: string; page: number };
+type Filters = { q: string; page: number; tags: string[] };
 
 const filtersSchema: SearchSchema<Filters> = {
-  parse: (raw) => ({ q: raw.q ?? '', page: Number(raw.page ?? 1) }),
+  parse: (raw) => ({
+    q: typeof raw.q === 'string' ? raw.q : '',
+    page: Math.max(1, Number(raw.page) || 1),
+    tags: raw.tags === undefined ? [] : Array.isArray(raw.tags) ? raw.tags : [raw.tags],
+  }),
   serialize: (value) => {
-    const out: Record<string, string | number | boolean | null | undefined> = { q: value.q };
+    const out: Record<string, string | number | string[]> = { q: value.q };
     if (value.page !== 1) out.page = value.page;
+    if (value.tags.length) out.tags = value.tags;
     return out;
   },
 };
@@ -73,7 +78,7 @@ describe('validateSearch (headless core)', () => {
   it('a throwing schema is a route error before the loader runs, even on a fresh cache hit', async () => {
     let loaderRuns = 0;
     const schema = {
-      parse: (raw: Record<string, string>) => { if (raw.bad) throw new Error('bad search'); return { q: raw.q ?? '' }; },
+      parse: (raw: Record<string, string | string[]>) => { if (raw.bad) throw new Error('bad search'); return { q: raw.q ?? '' }; },
       serialize: (value: { q: string }) => ({ q: value.q }),
     };
     const routeNode = node('list', '/tasks', {
@@ -108,7 +113,7 @@ describe('validateSearch (headless core)', () => {
     expect(snapshot().errors.size).toBe(0);
   });
 
-  it('the loader keeps receiving the raw string record', async () => {
+  it('the loader keeps receiving the raw string record (repeated keys collapse there)', async () => {
     let seen: unknown;
     const tree = [node('list', '/tasks', {
       validateSearch: filtersSchema,
@@ -117,6 +122,18 @@ describe('validateSearch (headless core)', () => {
     setRouterConfig(node('__root__', '/', {}, tree));
     await navigate({ toRaw: '/tasks?q=hello&page=3' });
     expect(seen).toEqual({ q: 'hello', page: '3' });
+  });
+
+  it('the schema parse sees repeated keys as arrays and serialize writes them back', async () => {
+    let seen: RawSearchParams | undefined;
+    const tree = [node('list', '/tasks', {
+      validateSearch: { ...filtersSchema, parse: (raw) => { seen = raw; return filtersSchema.parse(raw); } },
+    })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?tags=a&tags=b&q=x' });
+    expect(seen).toEqual({ tags: ['a', 'b'], q: 'x' });
+    updateRouteSearch('list', { tags: ['a', 'b', 'c'] });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=x&tags=a&tags=b&tags=c');
   });
 
   it('setSearch merges over the current parsed value and serializes via the schema (defaults omitted)', async () => {
@@ -128,6 +145,9 @@ describe('validateSearch (headless core)', () => {
     updateRouteSearch('list', { page: 1 });
     await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello');
     expect(env.stack.at(-1)).toBe('push:/tasks?q=hello');
+    // Arrays merge too: pass only the changed member.
+    updateRouteSearch('list', { tags: ['x', 'y'] });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&tags=x&tags=y');
   });
 
   it('setSearch without a schema merges the raw record (schema-less routes keep working)', async () => {

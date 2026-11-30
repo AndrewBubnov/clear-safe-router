@@ -57,47 +57,36 @@ loader: ({ location }) => {
 ## Typed search: `validateSearch`
 
 When the query has a fixed shape, declare a schema on the route instead of
-string-munging in every component:
+string-munging in every component. The data-table page
+(`playground/pages/SearchPage.tsx`) is the reference implementation:
 
 ```tsx
-export const Route = createFileRoute('/playground/filters')({
+export const Route = createFileRoute('/playground/search')({
 	validateSearch: {
 		// parse applies defaults — its return type is what components read.
-		parse: (raw: Record<string, string>): TaskFilters => ({
-			q: raw.q ?? '',
-			status: raw.status === 'open' || raw.status === 'done' ? raw.status : 'all',
+		// Repeated keys arrive as arrays: ?brand=a&brand=b -> ['a', 'b'].
+		parse: (raw: Record<string, string | string[]>): TableFilters => ({
+			q: typeof raw.q === 'string' ? raw.q : '',
+			brand: raw.brand === undefined ? [] : Array.isArray(raw.brand) ? raw.brand : [raw.brand],
+			sort: ...,
+			dir: raw.dir === 'desc' ? 'desc' : 'asc',
 			page: Math.max(1, Number(raw.page) || 1),
 		}),
 		// serialize omits defaults so a default state is a clean URL.
-		serialize: (value: TaskFilters) => ({
-			...(value.q ? { q: value.q } : {}),
-			...(value.status !== 'all' ? { status: value.status } : {}),
-			...(value.page !== 1 ? { page: value.page } : {}),
-		}),
+		// Arrays serialize back to repeated keys.
+		serialize: (value: TableFilters) => ({ ...only non-defaults... }),
 	},
 });
 
-const search = Route.useSearch(); // TaskFilters, defaults applied
-Route.setSearch({ page: 2 });     // typed partial, merged over the current value
-<Link to="/playground/filters" search={{ q: 'row' }} /> // checked against the schema
+const search = Route.useSearch(); // TableFilters, defaults applied
+Route.setSearch({ brand: ['nike', 'reebok'], page: 1 }); // typed partial
+<Link to="/playground/search" search={{ q: 'row' }} />    // checked against the schema
 ```
 
 Contract: `parse` runs on the commit path (even on a fresh cache hit) — a
 throwing schema is a route error (`errorFallback`); the **loader keeps raw
-strings** and parses on its own; routes without a schema keep the raw string
-record and the permissive `search` shapes. Use the schema for fixed-shape
-query state (q/page/sort/tab); use raw `setSearchParams` for open-ended or
-multi-value params.
-
-## Common mistakes
-
-- **Debouncing per keystroke.** Each `setSearchParams` is a navigation; commit
-  on Enter/blur or debounce deliberately. Typing `q` letter-by-letter creates a
-  history entry and a loader flight per key.
-- **Setting state from the loader back into params.** The URL is the single
-  source of truth for query state; components read, they don't mirror.
-- **Forgetting page reset.** Changing a filter while on page 4 leaves
-  `page=4` — reset the page param whenever the result set changes shape.
-- **Writing `history.replaceState` directly** to "just update the search" —
-  this desynchronizes the router store from the URL (loader never re-runs,
-  blockers bypassed). Always go through `setSearchParams` / `navigate`.
+strings** (repeated keys collapse there) and parses on its own. The schema
+covers multi-value query state — arrays are first-class — so prefer it over
+raw `setSearchParams` for anything with a fixed shape. Keep raw
+`setSearchParams` for open-ended query state and components that don't know
+the route.

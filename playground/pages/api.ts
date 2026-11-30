@@ -188,7 +188,7 @@ export type TableRow = {
 	status: 'in stock' | 'low stock' | 'archived';
 };
 
-const TABLE_BRANDS = ['nike', 'reebok', 'adidas'];
+export const TABLE_BRANDS = ['nike', 'reebok', 'adidas'] as const;
 const TABLE_PRODUCTS = ['Air Zoom', 'Pegasus', 'Nano', 'Classic', 'Ultraboost', 'Samba', 'Metcon', 'Court'];
 const TABLE_STATUSES = ['in stock', 'low stock', 'archived'] as const;
 
@@ -211,7 +211,7 @@ export type TablePayload = {
 	fetchedAt: string;
 };
 
-const TABLE_COLUMNS = ['id', 'product', 'brand', 'price', 'status'] as const;
+export const TABLE_COLUMNS = ['id', 'product', 'brand', 'price', 'status'] as const;
 
 /** The table's "server": filter, sort and paginate from the URL search only. */
 export const fetchTableData = async ({ location }: { location: { pathname: string; search: string } }): Promise<TablePayload> => {

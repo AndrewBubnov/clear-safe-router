@@ -6,12 +6,14 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Added
 
-- **`validateSearch` — typed search params.** A route can declare a search
-  schema: `parse` turns the raw query into a typed object with defaults
-  (throwing on garbage — that failure is a route error, rendered by
-  `errorFallback`, and enforced on every navigation including fresh cache
-  hits), `serialize` writes the typed value back omitting defaults so a
-  default state is a clean URL. Reads and writes are typed end-to-end:
+- **`validateSearch` — typed search params, multi-value included.** A route
+  can declare a search schema: `parse` turns the raw query into a typed
+  object with defaults — repeated keys arrive as arrays
+  (`?brand=a&brand=b` → `['a', 'b']`), and `serialize` writes arrays back as
+  repeated keys, so multi-value query state is fully typed. Throwing on
+  garbage is a route error, rendered by `errorFallback`, and enforced on
+  every navigation including fresh cache hits. Serialization omits defaults
+  so a default state is a clean URL. Reads and writes are typed end-to-end:
   `Route.useSearch()` / `getRoute().useSearch()` return the schema's parsed
   object; `Route.setSearch(partial)` (new) merges a typed partial over the
   current parsed value and navigates like `setSearchParams`; `Link` and

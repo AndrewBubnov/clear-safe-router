@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { RouterSnapshot } from '../types';
 import { blockerStateStore, blockedTargetStore, cacheSnapshotStore, contextStore, dataStore, loaderErrors, beforeLoadErrors, routeKey, snapshot, subscribe } from '../core/state';
+import { rawSearchParams } from '../core/match';
 
 const getSnapshot = () => snapshot();
 // The runtime object IS the adapter's snapshot (routes carry view fields and
@@ -20,8 +21,8 @@ export const useRouteData = (id: string) => {
   // already turned a throwing schema into a route error, so this fallback is
   // only for loaderless schema routes caught mid-error state.
   const search = (() => {
-    const raw = Object.fromEntries(new URLSearchParams(state.location.search));
-    const schema = match?.route.options.validateSearch as { parse(raw: Record<string, string>): unknown } | undefined;
+    const raw = rawSearchParams(state.location.search);
+    const schema = match?.route.options.validateSearch as { parse(raw: Record<string, string | string[]>): unknown } | undefined;
     if (!schema) return raw;
     try {
       return schema.parse(raw);

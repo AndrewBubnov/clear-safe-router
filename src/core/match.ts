@@ -1,4 +1,4 @@
-import type { RouteMatch, RouteNode, RouterLocation } from './types';
+import type { RouteMatch, RouteNode, RouterLocation, WritableSearch } from './types';
 
 const decodeSegment = (value: string) => {
   try {
@@ -101,13 +101,32 @@ export const matchRoutes = (pathname: string, _location: RouterLocation, routes:
     return { route, params };
   });
 };
-export const formatSearch = (search?: string | Record<string, string | number | boolean | null | undefined>) => {
+export const formatSearch = (search?: string | Record<string, string | number | boolean | null | undefined | (string | number)[]>) => {
   if (typeof search === 'string') return normalizeSearch(search);
   if (!search) return '';
   const query = new URLSearchParams();
-  Object.entries(search).forEach(([key, value]) => { if (value !== undefined && value !== null) query.set(key, String(value)); });
+  Object.entries(search).forEach(([key, value]) => {
+    // Array values become repeated keys (`?brand=a&brand=b`), so a schema can
+    // round-trip multi-value query state.
+    if (Array.isArray(value)) value.forEach((item) => { if (item !== undefined && item !== null) query.append(key, String(item)); });
+    else if (value !== undefined && value !== null) query.set(key, String(value));
+  });
   const text = query.toString();
   return text ? `?${text}` : '';
+};
+/** The schema-side view of the raw query: every key with ALL of its values —
+ * repeated keys arrive as arrays. Hook/loader args keep the collapsed string
+ * record; only schema parsing needs the full picture. */
+export const rawSearchParams = (search: string): Record<string, string | string[]> => {
+  const query = new URLSearchParams(search);
+  const raw: Record<string, string | string[]> = {};
+  query.forEach((value, key) => {
+    const existing = raw[key];
+    if (existing === undefined) raw[key] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else raw[key] = [existing, value];
+  });
+  return raw;
 };
 export const interpolate = (to: string, params?: Record<string, string | number>) => {
   if (!params) return to;
@@ -121,7 +140,7 @@ export const interpolate = (to: string, params?: Record<string, string | number>
     return name === "_splat" ? encoded.replace(/%2F/g, "/") : encoded;
   });
 };
-export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Record<string, string | number>; search?: string | Record<string, string | number | boolean | null | undefined>; state?: unknown }) => {
+export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Record<string, string | number>; search?: string | WritableSearch; state?: unknown }) => {
   const split = splitLocation(target.toRaw ?? interpolate(target.to ?? '/', target.params));
   return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search) : split.search, state: target.state };
 };

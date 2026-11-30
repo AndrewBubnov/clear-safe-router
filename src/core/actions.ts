@@ -37,6 +37,7 @@ import {
 import {
   formatSearch,
   matchRoutes,
+  rawSearchParams,
   splitLocation,
   resolveTarget,
   toError,
@@ -461,7 +462,7 @@ export const updateRouteSearch = (
     throw new Error(
       `[clear-safe-router] setSearch("${id}"): route is not in the active chain`,
     );
-  const raw = Object.fromEntries(new URLSearchParams(snapshot().location.search));
+  const raw = rawSearchParams(snapshot().location.search);
   const schema = match.route.options.validateSearch;
   // Merge over the CURRENT parsed value (not over the defaults): the caller
   // changes what it passes, the rest of the URL state survives. Without a

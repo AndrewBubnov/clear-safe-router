@@ -157,7 +157,6 @@ export const PlaygroundNav = () => {
             External cache
           </NavLink>
           <NavLink to="/playground/search">Search</NavLink>
-          <NavLink to="/playground/filters">Filters</NavLink>
         </nav>
       </div>
     </header>

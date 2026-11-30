@@ -20,6 +20,7 @@ import { captureScroll } from "./scroll";
 import {
   formatSearch,
   isSameLocation,
+  rawSearchParams,
   matchRoutes,
   sleep,
   splitLocation,
@@ -240,7 +241,7 @@ export const loadLocation = async (
       const searchSchema = match.route.options.validateSearch;
       if (searchSchema) {
         try {
-          searchSchema.parse(Object.fromEntries(new URLSearchParams(location.search)));
+          searchSchema.parse(rawSearchParams(location.search));
         } catch (error) {
           loaderErrors.set(match.route.id, toError(error));
           errors.set(match.route.id, toError(error));

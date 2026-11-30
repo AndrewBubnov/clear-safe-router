@@ -22,14 +22,22 @@ export type Synchronizer = <T>(subscribe: (updater: () => void) => () => void, g
 
 export type RouteId = keyof TypedRouterRouteMap extends never ? string : keyof TypedRouterRouteMap & string;
 
+/** What `SearchSchema.parse` receives: every query key with all of its values
+ * — repeated keys arrive as arrays (`?brand=a&brand=b` → `['a','b']`),
+ * single keys as strings. */
+export type RawSearchParams = Record<string, string | string[]>;
+/** What `SearchSchema.serialize` may write: anything `formatSearch` eats,
+ * arrays included (each element becomes its own repeated key). */
+export type WritableSearchValue = string | number | boolean | null | undefined | (string | number)[];
+export type WritableSearch = Record<string, WritableSearchValue>;
 /** Typed search contract for a route. `parse` turns the raw query into the
  * route's read type and MUST apply defaults (its return type is the
  * guaranteed-shape the components read); it throws on garbage — a route
  * error. `serialize` writes the read type back to the URL and MUST omit
  * defaults, so `?page=2` alone stays a clean URL. */
 export type SearchSchema<Output = unknown> = {
-  parse: (raw: SearchParams) => Output;
-  serialize: (value: Output) => Record<string, string | number | boolean | null | undefined>;
+  parse: (raw: RawSearchParams) => Output;
+  serialize: (value: Output) => WritableSearch;
 };
 /** Extracts a route's guaranteed-shape read type from its options: the schema's
  * `parse` return type when a schema is declared, the raw string record when it

@@ -32,7 +32,7 @@ for (const width of [390, 1000]) {
 		await expect(toggle).toBeVisible();
 		await toggle.click();
 
-		await expect(nav(page).getByRole('link')).toHaveCount(16);
+		await expect(nav(page).getByRole('link')).toHaveCount(15);
 		await expect(page.locator('.pg-gear-link')).toBeVisible();
 	});
 }

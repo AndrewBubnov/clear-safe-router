@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { getRoute, Link, useSearchParams } from 'clear-safe-router';
+import { Link } from 'clear-safe-router';
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import type { TablePayload, TableRow } from '@/pages/api';
 import { isMobileViewport } from './utils';
 
-const route = getRoute('/playground/search');
+import { Route, type TableFilters } from '@/routes/playground/search';
 
 // Core-only features: the URL owns filter/sort/pagination state, the loader owns
 // the processed page — the table instance is a pure renderer.
@@ -22,84 +22,62 @@ const columns = helper.columns([
 // model on every render.
 const EMPTY_ITEMS: TableRow[] = [];
 
-const BRANDS = ['nike', 'reebok', 'adidas'];
+const BRANDS = ['nike', 'reebok', 'adidas'] as const;
 
 const SearchPage = () => {
-	const { searchParams, getSearchParams, setSearchParams } = useSearchParams();
-	const data = route.useLoaderData<TablePayload>();
-	const [queryDraft, setQueryDraft] = useState(searchParams.get('q') ?? '');
+	// Typed: the route's schema applied defaults — no string munging anywhere.
+	const search = Route.useSearch();
+	const setSearch = (input: Partial<TableFilters>) => Route.setSearch(input);
+	const data = Route.useLoaderData<TablePayload>();
+	const [queryDraft, setQueryDraft] = useState(search.q);
 
-	const sort = getSearchParams('sort') || 'id';
-	const desc = getSearchParams('dir') === 'desc';
-	const page = Number(searchParams.get('page')) || 1;
+	const { sort, dir, page, brand: selectedBrands } = search;
 	const table = useTable({
 		features,
 		columns,
 		data: data?.items ?? EMPTY_ITEMS,
 	});
 
-	const activeBrands = getSearchParams('brand');
-	const selectedBrands = Array.isArray(activeBrands) ? activeBrands : activeBrands ? [activeBrands] : [];
-
-	const toggleBrand = (brand: string) => {
+	const toggleBrand = (brand: TableFilters['brand'][number]) => {
 		const next = selectedBrands.includes(brand)
 			? selectedBrands.filter(item => item !== brand)
 			: [...selectedBrands, brand];
-		setSearchParams(prev => {
-			prev.delete('brand');
-			next.forEach(item => prev.append('brand', item));
-			prev.delete('page');
-			return prev;
-		});
+		// Typed partial: the schema merges, serializes and navigates — repeated
+		// keys included (brand is an array).
+		setSearch({ brand: next, page: 1 });
 	};
 
 	const applyQuery = () => {
-		setSearchParams(prev => {
-			if (queryDraft.trim()) prev.set('q', queryDraft.trim());
-			else prev.delete('q');
-			prev.delete('page');
-			return prev;
-		});
+		setSearch({ q: queryDraft.trim(), page: 1 });
 	};
 
-	const toggleSort = (key: string) => {
-		if (sort === key && !desc) {
-			setSearchParams(prev => {
-				prev.set('sort', key);
-				prev.set('dir', 'desc');
-				return prev;
-			});
-		} else if (sort === key && desc) {
-			setSearchParams(prev => {
-				prev.delete('sort');
-				prev.delete('dir');
-				return prev;
-			});
+	// TanStack types column ids as string; the set is exactly TableFilters['sort'].
+	const toggleSort = (key: TableFilters['sort']) => {
+		if (sort === key && dir === 'desc') {
+			// Back to the defaults — the schema serializes them away (clean URL).
+			setSearch({ sort: 'id', dir: 'asc' });
+		} else if (sort === key) {
+			setSearch({ dir: 'desc' });
 		} else {
-			setSearchParams(prev => {
-				prev.set('sort', key);
-				prev.set('dir', 'asc');
-				return prev;
-			});
+			setSearch({ sort: key, dir: 'asc' });
 		}
 	};
 
 	const turnPage = (delta: -1 | 1) => {
 		const next = page + delta;
-		setSearchParams(prev => {
-			if (next <= 1) prev.delete('page');
-			else prev.set('page', String(next));
-			return prev;
-		});
+		setSearch({ page: next <= 1 ? 1 : next });
 	};
 
 	return (
 		<div className="pg-wrap">
 			<h1>Data table</h1>
 			<p className="pg-hint">
-				TanStack Table over loader data — the loader filters, sorts and paginates, every control writes to the
-				URL search, and every combination is a cached navigation. <code>keepPreviousData</code> keeps the
-				current rows on screen while a new combination loads.
+				TanStack Table over loader data. This route declares <code>validateSearch</code> — the URL query
+				is a typed object (<code>useSearch()</code>) with defaults applied, controls write typed partials
+				(<code>setSearch()</code>), and the schema serializes back omitting defaults; multi-value
+				<code>brand</code> round-trips as repeated keys. The loader filters, sorts and paginates from the
+				URL, every combination is a cached navigation, and <code>keepPreviousData</code> keeps the current
+				rows on screen while a new combination loads.
 			</p>
 			<div className="pg-card">
 				<div className="pg-row">
@@ -144,10 +122,10 @@ const SearchPage = () => {
 											<button
 												className={active ? 'pg-sort active' : 'pg-sort'}
 												data-testid={`sort-${key}`}
-												onClick={() => toggleSort(key)}
+												onClick={() => toggleSort(key as TableFilters['sort'])}
 											>
 												{header.isPlaceholder ? null : <table.FlexRender header={header} />}
-												{active ? (desc ? ' ↓' : ' ↑') : ''}
+												{active ? (dir === 'desc' ? ' ↓' : ' ↑') : ''}
 											</button>
 										</th>
 									);

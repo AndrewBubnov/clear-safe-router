@@ -1,6 +1,6 @@
 import { getRoute, Link, useNavigate } from '../../src';
 import { Route as CatchAllRoute } from '../../playground/routes/$';
-import { Route as FiltersRoute, type TaskFilters } from '../../playground/routes/playground/filters';
+import { Route as SearchRoute, type TableFilters } from '../../playground/routes/playground/search';
 import { Route as ProductRoute } from '../../playground/routes/playground/cache/product/$productId';
 
 const validStatic = <Link to="/playground/settings">Settings</Link>;
@@ -52,20 +52,24 @@ const apiWrongParam: string = itemRouteApi.useParams().bogus;
 const apiParamsWrongShape: { nestId: string; bogus: string } = itemRouteApi.useParams();
 
 // validateSearch: useSearch is the schema's parse output with defaults applied.
-const filtersSearch: TaskFilters = FiltersRoute.useSearch();
+const searchTyped: TableFilters = SearchRoute.useSearch();
+const brandIsTyped: ('nike' | 'reebok' | 'adidas')[] = SearchRoute.useSearch().brand;
 // @ts-expect-error typed search — `page` is a number, not a string
-const filtersSearchWrong: string = FiltersRoute.useSearch().page;
-// setSearch takes a typed partial and merges over the current parsed value.
-FiltersRoute.setSearch({ page: 2 });
-FiltersRoute.setSearch({ q: 'row', status: 'low stock' });
+const searchWrongField: string = SearchRoute.useSearch().page;
+// setSearch takes a typed partial and merges over the current parsed value;
+// multi-value keys are plain arrays — they serialize to repeated keys.
+SearchRoute.setSearch({ page: 2 });
+SearchRoute.setSearch({ q: 'row', brand: ['nike', 'reebok'] });
 // @ts-expect-error setSearch rejects unknown members
-FiltersRoute.setSearch({ bogus: 1 });
+SearchRoute.setSearch({ bogus: 1 });
+// @ts-expect-error setSearch rejects wrong member types
+SearchRoute.setSearch({ brand: 'nike' });
 // Link search is typed by the target route's schema.
-const typedSearchLink = <Link to="/playground/filters" search={{ q: 'row' }} />;
-const rawSearchLink = <Link to="/playground/filters" search="?q=row" />;
+const typedSearchLink = <Link to="/playground/search" search={{ q: 'row' }} />;
+const rawSearchLink = <Link to="/playground/search" search="?q=row" />;
 // @ts-expect-error Link search members are typed by the schema
-const wrongSearchLink = <Link to="/playground/filters" search={{ page: 'two' }} />;
+const wrongSearchLink = <Link to="/playground/search" search={{ page: 'two' }} />;
 // navigate() derives the same typed search from the route registry.
-const typedSearchNavigate = () => useNavigate()({ to: '/playground/filters', search: { q: 'row' } });
+const typedSearchNavigate = () => useNavigate()({ to: '/playground/search', search: { q: 'row', brand: ['nike'] } });
 
-void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, filtersSearch, filtersSearchWrong, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate];
+void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate];
