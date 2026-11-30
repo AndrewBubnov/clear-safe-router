@@ -1,6 +1,6 @@
 {
   "name": "clear-safe-router",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "description": "File-based React SPA router with compile-time type-safe navigation",
   "sideEffects": false,
@@ -45,7 +45,8 @@
     "dist",
     "skills",
     "bin",
-    "scripts/generate-routes.mjs"
+    "scripts/generate-routes.mjs",
+    "scripts/generate-routes-core.mjs"
   ],
   "bin": {
     "clear-safe-router": "bin/clear-safe-router.mjs"

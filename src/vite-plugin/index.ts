@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -25,29 +24,33 @@ export const clearSafeRouter = (options: TypedRouterPluginOptions = {}): Plugin 
     console.log('[clear-safe-router] AI skill: run `npx clear-safe-router skill install` to add it to your agent\'s skills directory');
   };
 
-  /** Runs the generator and reports whether the generated file actually changed.
-   * Content-identical regeneration (a route-file edit that does not change the
-   * tree) must not trigger a full reload. */
-  const generate = (): 'changed' | 'unchanged' | 'error' => {
+  type GeneratorModule = {
+    generateRoutes: (options: {
+      root: string;
+      routesDirectory: string;
+      generatedFile: string;
+    }) => { routeCount: number };
+  };
+  let generatorModule: GeneratorModule | undefined;
+
+  /** Runs the generator in this process (no child process — sandboxes and CI
+   * that forbid spawned children with pipe stdio work too) and reports whether
+   * the generated file actually changed. Content-identical regeneration (a
+   * route-file edit that does not change the tree) must not trigger a full
+   * reload. */
+  const generate = async (): Promise<'changed' | 'unchanged' | 'error'> => {
     let before: string | undefined;
     try { before = readFileSync(generatedFile, 'utf8'); } catch { /* first run */ }
     try {
-      execFileSync(process.execPath, [path.join(packageRoot, 'scripts/generate-routes.mjs')], {
-        cwd: packageRoot,
-        env: {
-          ...process.env,
-          CLEAR_ROUTER_ROOT: root,
-          CLEAR_ROUTER_ROUTES: path.relative(root, routeDir),
-          CLEAR_ROUTER_OUTPUT: path.relative(root, generatedFile),
-        },
-        stdio: 'pipe',
-      });
+      generatorModule ??= (await import(
+        pathToFileURL(path.join(packageRoot, 'scripts/generate-routes-core.mjs')).href,
+      )) as GeneratorModule;
+      generatorModule.generateRoutes({ root, routesDirectory: routeDir, generatedFile });
       let after: string | undefined;
       try { after = readFileSync(generatedFile, 'utf8'); } catch { return 'error'; }
       return after !== before ? 'changed' : 'unchanged';
     } catch (error) {
-      const details = error as { stderr?: Buffer; message?: string };
-      const message = details.stderr?.toString() || details.message || String(error);
+      const message = error instanceof Error ? error.message : String(error);
       if (server) server.config.logger.error(message.trim());
       else throw new Error(message.trim());
       return 'error';
@@ -71,9 +74,9 @@ export const clearSafeRouter = (options: TypedRouterPluginOptions = {}): Plugin 
       routeDir = path.resolve(root, options.routesDirectory ?? 'src/routes');
       generatedFile = path.resolve(root, options.generatedFile ?? 'src/routeTree.gen.ts');
     },
-    buildStart() {
+    async buildStart() {
       hintSkill();
-      generate();
+      await generate();
     },
     configureServer(devServer) {
       server = devServer;
@@ -82,16 +85,18 @@ export const clearSafeRouter = (options: TypedRouterPluginOptions = {}): Plugin 
       // otherwise every edit would generate twice.
       const regenerate = (file: string) => {
         if (!isRouteFile(file)) return;
-        if (generate() === 'changed') devServer.ws.send({ type: 'full-reload' });
+        void generate().then((result) => {
+          if (result === 'changed') devServer.ws.send({ type: 'full-reload' });
+        });
       };
       devServer.watcher.on('add', regenerate);
       devServer.watcher.on('unlink', regenerate);
       devServer.watcher.on('unlinkDir', regenerate);
       devServer.watcher.on('addDir', regenerate);
     },
-    handleHotUpdate(context) {
+    async handleHotUpdate(context) {
       if (!isRouteFile(context.file)) return;
-      const result = generate();
+      const result = await generate();
       if (result === 'changed') {
         const module = context.server.moduleGraph.getModuleById(generatedFile);
         if (module) return [module];

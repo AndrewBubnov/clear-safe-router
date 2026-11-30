@@ -2,6 +2,20 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.0.6
+
+### Changed
+
+- **The Vite plugin generates the route tree in-process.** It no longer spawns
+  a child `node` for the generator (`execFileSync` with `stdio: 'pipe'`) —
+  sandboxes and CI environments that forbid spawned children with pipe stdio
+  no longer fail with `spawnSync … EPERM`, `CLEAR_ROUTER_SKIP_GENERATE`
+  workarounds become unnecessary, and regeneration no longer pays the Node
+  startup cost. The generator is split into an importable core
+  (`scripts/generate-routes-core.mjs`, pure function, no argv/env coupling)
+  and the CLI wrapper (`scripts/generate-routes.mjs`, unchanged invocation,
+  same resolution order: `CLEAR_ROUTER_ROOT`, then cwd).
+
 ## 1.0.5
 
 ### Fixed
