@@ -49,6 +49,16 @@ All notable changes to `clear-safe-router` are documented here.
   static route) instead of the old `Property 'to' does not exist`; an unknown
   route ID now lists every allowed ID in the message.
 
+### Fixed
+
+- **False `Route "__root__" does not render <Outlet />` warning on a working
+  error/404 page.** When a route component throws and the router's
+  `errorBoundary` renders the fallback, the route tree unmounts — including
+  its Outlets — so the dev check saw an unregistered child and accused the
+  root of hiding children. The check now requires the ROOT route's Outlet to
+  be registered (the sentinel that the chain actually rendered) before it
+  reports anything.
+
 ### Changed
 
 - `Link` is generic over the target route ID (`<Link to="…">` narrows

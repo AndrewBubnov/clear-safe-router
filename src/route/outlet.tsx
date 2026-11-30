@@ -23,6 +23,18 @@ const warnedHiddenChildren = new Set<string>();
 export const reportHiddenChildren = (state: RouterSnapshot) => {
   if (!routerConfig.warnOnHiddenChildren) return;
   if (state.status !== 'active' || state.matches.length < 2) return;
+  // The verdict needs the chain to have actually rendered: when a render error
+  // sent the whole subtree to the router's error boundary, the Outlets
+  // unmounted and their registrations are gone — a working error/404 page is
+  // then indistinguishable from a parent hiding its children by outlet
+  // registration alone. The root outlet is the sentinel: it mounts whenever
+  // the route tree renders, so if IT is missing, there is nothing to report.
+  // Known limitation: an app-level boundary NESTED inside a route component
+  // takes down only its own subtree while the root outlet stays mounted — a
+  // false warning there is theoretically still possible. Out of scope while
+  // <Router errorBoundary> is the single boundary seam; the fix would need a
+  // per-commit "did the chain render" signal instead of registration identity.
+  if (!mountedOutlets.has(state.matches[0]!.route.id)) return;
   setTimeout(() => {
     // The verdict is about this commit: a newer snapshot means the chain moved
     // on and its own effect run will check instead.
