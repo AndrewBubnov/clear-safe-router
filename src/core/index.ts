@@ -51,6 +51,7 @@ export {
   setupRevalidation,
   updateSearchParams,
   updateRouteSearch,
+  serializeRouteSearch,
   submitRouteAction,
 } from './actions';
 export { captureScroll, applyScrollRestoration, restoreScrollNow } from './scroll';

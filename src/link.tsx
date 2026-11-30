@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode, type MouseEvent } from 'react';
 import type { DefaultPrefetch, ElementProps, LinkProps, LinkState, NonRoot, RouteId } from './types';
-import { resolveTarget, routerConfig, routerRuntime, useLinkState } from './runtime';
+import { resolveTarget, routerConfig, routerRuntime, serializeRouteSearch, useLinkState } from './runtime';
 import { getRouterEnv } from './core/env';
 
 const isMobile = () => getRouterEnv().isSmallTouchDevice();
@@ -30,7 +30,15 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
   // degrades to a disabled anchor and warns instead of throwing.
   const resolved = (() => {
     try {
-      return resolveTarget({ to: to as string | undefined, toRaw, params, search, state });
+      // Schema routes: the search partial goes through the TARGET route's own
+      // serialize (defaults applied, defaults omitted), so Link produces the
+      // same canonical URL as `Route.setSearch` — not a formatSearch of the
+      // partial. Without a schema the permissive shapes go to formatSearch.
+      const serializedSearch =
+        to !== undefined && search && typeof search === 'object'
+          ? serializeRouteSearch(to, search) ?? search
+          : search;
+      return resolveTarget({ to: to as string | undefined, toRaw, params, search: serializedSearch, state });
     } catch (error) {
       if (!paramWarnedRef.current) {
         paramWarnedRef.current = true;

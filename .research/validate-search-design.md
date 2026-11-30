@@ -81,6 +81,24 @@ part of this release (§5).
 
 ## 3. Semantic decisions (each with a recommendation)
 
+## 0. Implementation revisions (1.1.0)
+
+- **Arrays are in.** §1's `parse` signature is `Record<string, string | string[]>`
+  (repeated keys arrive as arrays) and `serialize` may emit arrays (written
+  back as repeated keys). §6's first non-goal is superseded: multi-value
+  round-trip was required when the search-page demo moved to a schema
+  (`brand` checkboxes), and shaping the contract before publication avoids a
+  1.2.x signature break. Loader/hook args stay collapsed
+  `Record<string, string>`.
+- **Keys the schema does not read pass through untouched** (setSearch keeps
+  the rest of the current URL — utm, sibling-route params; Link/navigate keep
+  free-form keys passed alongside typed ones). The schema owns the keys it
+  parses; this softens D4's silent-loss concern without cross-route
+  composition.
+- `Link`/`navigate` canonicalize typed search through the target route's
+  `serialize` (see the "canonical write path" contract) — §2's Link
+  replace-semantics now hold for identity AND non-identity serializers.
+
 ### D1 (revised after the inference probe). The loader keeps raw search
 
 Probe (`.research/probe/inference.ts`): TypeScript does not collect inference

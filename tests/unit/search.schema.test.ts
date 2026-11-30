@@ -11,6 +11,9 @@ import {
   setRouterConfig,
   updateRouteSearch,
 } from '../../src/core/actions';
+// `to` here is a unit-tree id, not a playground-registry RouteId; the public
+// typing contract is covered by tests/types.
+const navigateTarget = navigate as unknown as (target: { to: string; search?: unknown; replace?: boolean }) => Promise<void>;
 import { snapshot } from '../../src/core/state';
 import { setRouterEnv, nullEnv, type RouterEnv } from '../../src/core/env';
 import type { RouteNode, RawSearchParams, SearchSchema } from '../../src/core/types';
@@ -57,7 +60,8 @@ const filtersSchema: SearchSchema<Filters> = {
     tags: raw.tags === undefined ? [] : Array.isArray(raw.tags) ? raw.tags : [raw.tags],
   }),
   serialize: (value) => {
-    const out: Record<string, string | number | string[]> = { q: value.q };
+    const out: Record<string, string | number | string[]> = {};
+    if (value.q) out.q = value.q;
     if (value.page !== 1) out.page = value.page;
     if (value.tags.length) out.tags = value.tags;
     return out;
@@ -163,6 +167,55 @@ describe('validateSearch (headless core)', () => {
     setRouterConfig(node('__root__', '/', {}, tree));
     await navigate({ toRaw: '/tasks' });
     expect(() => updateRouteSearch('other', {})).toThrowError(/setSearch\("other"\)/);
+  });
+
+  it('navigate({ to, search }) serializes through the schema (defaults omitted), like setSearch', async () => {
+    const tree = [node('/tasks', '/tasks', { validateSearch: filtersSchema })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    // A default value must not appear in the URL — formatSearch of the raw
+    // partial would produce '?page=1', serialize omits it.
+    await navigateTarget({ to: '/tasks', search: { page: 1 } });
+    expect(env.currentUrl()).toBe('/tasks');
+    await navigateTarget({ to: '/tasks', search: { page: 2, q: 'x' } });
+    expect(env.currentUrl()).toBe('/tasks?q=x&page=2');
+  });
+
+  it('setSearch recovers from an invalid URL instead of throwing (defaults as merge base)', async () => {
+    const strictSchema = {
+      parse: (raw: Record<string, string | string[]>) => {
+        const page = Number(raw.page ?? 1);
+        if (!Number.isFinite(page)) throw new Error('bad page');
+        return { page };
+      },
+      serialize: (value: { page: number }) => (value.page === 1 ? {} : { page: value.page }),
+    };
+    const tree = [node('list', '/tasks', { validateSearch: strictSchema, loader: () => 'data' })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?page=abc' });
+    expect(snapshot().errors.get('list')).toBeInstanceOf(Error);
+    updateRouteSearch('list', { page: 2 });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?page=2');
+    expect(snapshot().errors.size).toBe(0);
+  });
+
+  it('setSearch keeps keys the schema does not read (utm, sibling-route params)', async () => {
+    const tree = [node('list', '/tasks', { validateSearch: filtersSchema })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?utm_source=mail&q=hello' });
+    updateRouteSearch('list', { page: 2 });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&page=2&utm_source=mail');
+    updateRouteSearch('list', { page: 1 });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&utm_source=mail');
+  });
+
+  it('setSearch with an identical result is a no-op (no duplicate history entry)', async () => {
+    const tree = [node('list', '/tasks', { validateSearch: filtersSchema })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?q=hello&page=3' });
+    const stackLength = env.stack.length;
+    updateRouteSearch('list', { page: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(env.stack.length).toBe(stackLength);
   });
 
   it('invalidate still works for schema routes (parse re-enforced, no double error)', async () => {

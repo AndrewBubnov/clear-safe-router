@@ -302,7 +302,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 |--------|------|-------------|
 | `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically |
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
-| `validateSearch` | `{ parse(raw: Record<string, string>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined> }` | Typed search contract — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
+| `validateSearch` | `{ parse(raw: Record<string, string \| string\[\]>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined \| (string \| number)\[\]> }` | Typed search contract (repeated keys arrive as arrays, arrays serialize back) — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
 | `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders |
 | `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void | Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
@@ -439,7 +439,7 @@ Catch-all routes take their special param:
 | `to` | route ID (typed) | required (unless `toRaw`) | Target route ID; must exist in the generated registry |
 | `toRaw` | `string` | required (unless `to`) | Raw URL escape hatch |
 | `params` | `Record<string, string \| number>` | required for `$segments` | Segment values (URL-encoded). Missing params throw at runtime and fail type checking |
-| `search` | `string \| Record<string, string \| number \| boolean \| null \| undefined>` — a `Partial` of the target schema's read type when the target declares `validateSearch` | `undefined` | Query string or object appended to the target — see [Typed search](#typed-search-validatesearch) |
+| `search` | `string` — or, for a target with `validateSearch`, a `Partial` of its read type **plus any free-form keys**; without a schema, a permissive record | `undefined` | Query string or object appended to the target — see [Typed search](#typed-search-validatesearch) |
 | `state` | `unknown` | `undefined` | Arbitrary value attached to the history entry |
 | `replace` | `boolean` | `false` | Replace the history entry instead of pushing |
 | `exact` | `boolean` | `false` | When `false`, the link is also active on nested URLs (`/settings` active at `/settings/profile`) |
@@ -668,13 +668,16 @@ Route.setSearch({ bogus: 1 });
 // ❌ compile error: page is a number
 ```
 
+Because the write path is canonicalized by the schema, a default value never lands in the URL — `<Link to="/playground/search" search={{ page: 1 }} />` renders `/playground/search`, not `/playground/search?page=1`, exactly like `Route.setSearch({ page: 1 })` would. Keep `serialize` able to consume whatever `parse` produces: the same schema owns both directions.
+
 The schema lives on the route definition, so every API that targets the route — `Link`, `useNavigate`, `getRoute(...)` — derives the same `search` type from the generated registry. No codegen changes, no extra configuration.
 
 **The contract:**
 
 - `parse` runs on the commit path for every navigation to the route — even on a fresh cache hit — so a throwing schema is a route error (`errorFallback`), not a silent stale render.
 - The **loader keeps receiving the raw string record** (`search: Record<string, string>`, repeated keys collapsed): parse your own object there when the loader needs it — the same shape TanStack Router hands its loaders.
-- `Route.setSearch` merges the partial over the **current parsed value**; `Link`'s `search` replaces the query of its target.
+- `Route.setSearch` merges the partial over the **current parsed value**. `Link`'s and `navigate`'s `search` merge over the target schema's **defaults** and go through the same `serialize` — so `Link`, `navigate` and `setSearch` produce the **same canonical URL** for the same typed value, even when `serialize` is not the identity (renamed keys, compact encodings). Without a schema, `search` keeps the raw `formatSearch` semantics (replace).
+- **Keys the schema doesn't read ride along untouched.** `setSearch` preserves the rest of the current URL (a `utm_source` you didn't touch, params owned by sibling routes); `Link` and `navigate` preserve the free-form keys you pass alongside the typed ones (`search={{ page: 2, utm: 'mail' }}`). The schema owns the keys it parses — nothing else.
 - Routes **without** a schema are unchanged: `useSearch()` returns the raw string record and `search` accepts anything `formatSearch` eats — including numbers.
 
 **`validateSearch` vs `useSearchParams()`.** On a route with a schema, prefer `Route.useSearch()` / `Route.setSearch()` — the typed object with defaults is easier to read and write correctly, and multi-value params are expressible as arrays. The global `useSearchParams()` remains the raw escape hatch: it works without knowing the route (any component, the current location), accepts functional updates over `URLSearchParams`, and is still documented for open-ended query state. Params differ from search here: `useParams` is always typed by the registry, so the global raw hook was removed entirely — search is typed only when a schema is declared.

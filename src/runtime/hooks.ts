@@ -3,6 +3,10 @@ import type { RouterSnapshot } from '../types';
 import { blockerStateStore, blockedTargetStore, cacheSnapshotStore, contextStore, dataStore, loaderErrors, beforeLoadErrors, routeKey, snapshot, subscribe } from '../core/state';
 import { rawSearchParams } from '../core/match';
 
+// One memo slot per schema object (stable per route definition; resetRouterState
+// does not touch it) — a handful of entries, capped defensively.
+const searchCache = new Map<object, { search: string; value: unknown }>();
+
 const getSnapshot = () => snapshot();
 // The runtime object IS the adapter's snapshot (routes carry view fields and
 // hook methods); the core types it with its narrower RouteNode, so the adapter
@@ -20,15 +24,25 @@ export const useRouteData = (id: string) => {
   // the route declares one, the raw string record otherwise. The commit path
   // already turned a throwing schema into a route error, so this fallback is
   // only for loaderless schema routes caught mid-error state.
+  // Parsed once per (schema, search string) and memoized: every useSearch()
+  // call in the tree reads the same object instead of re-running parse per
+  // hook call — and the stable identity keeps effect deps honest.
   const search = (() => {
     const raw = rawSearchParams(state.location.search);
-    const schema = match?.route.options.validateSearch as { parse(raw: Record<string, string | string[]>): unknown } | undefined;
+    const schema = match?.route.options.validateSearch as
+      | { parse(raw: Record<string, string | string[]>): unknown }
+      | undefined;
     if (!schema) return raw;
+    const cached = searchCache.get(schema);
+    if (cached && cached.search === state.location.search) return cached.value;
+    let value: unknown;
     try {
-      return schema.parse(raw);
+      value = schema.parse(raw);
     } catch {
-      return raw;
+      value = raw;
     }
+    searchCache.set(schema, { search: state.location.search, value });
+    return value;
   })();
   return {
     params: match?.params ?? {},

@@ -71,5 +71,26 @@ const rawSearchLink = <Link to="/playground/search" search="?q=row" />;
 const wrongSearchLink = <Link to="/playground/search" search={{ page: 'two' }} />;
 // navigate() derives the same typed search from the route registry.
 const typedSearchNavigate = () => useNavigate()({ to: '/playground/search', search: { q: 'row', brand: ['nike'] } });
+// Free-form keys ride through the typed write path (utm etc.).
+const freeFormSearchLink = <Link to="/playground/search" search={{ q: 'row', utm: 'mail' }} />;
 
-void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate];
+// A schema whose Output is structurally a string record must still be treated
+// as a schema (explicit `validateSearch` check, not a structural alias of
+// SearchParams): wrong value types stay compile errors.
+declare module 'clear-safe-router/core' {
+  interface TypedRouterRouteMap {
+    '/probe/identity-schema': {
+      options: {
+        validateSearch: {
+          parse: (raw: Record<string, string | string[]>) => { q: string };
+          serialize: (value: { q: string }) => Record<string, string>;
+        };
+      };
+    };
+  }
+}
+const identitySchemaLink = <Link to="/probe/identity-schema" search={{ q: 'row' }} />;
+// @ts-expect-error a string-schema route still rejects numbers
+const identitySchemaWrong = <Link to="/probe/identity-schema" search={{ q: 1 }} />;
+
+void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong];

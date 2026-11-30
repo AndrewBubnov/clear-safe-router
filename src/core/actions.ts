@@ -4,6 +4,7 @@ import type {
   InvalidateResult,
   RouterRuntime,
   RouteNode,
+  WritableSearch,
 } from "./types";
 import {
   activeControllerRef,
@@ -55,6 +56,49 @@ import { captureScroll } from "./scroll";
 import { routerConfig } from "./config";
 import { getRouterEnv } from "./env";
 
+const findRouteNode = (
+  node: RouteNode | undefined,
+  id: string,
+): RouteNode | undefined => {
+  if (!node) return undefined;
+  if (node.id === id) return node;
+  for (const child of node.children) {
+    const found = findRouteNode(child, id);
+    if (found) return found;
+  }
+  return undefined;
+};
+/** Canonical URL search for a typed search partial, produced by the TARGET
+ * route's own schema: defaults from `parse({})`, the partial merged over
+ * them, `serialize` back. `Link` and `navigate({ to, search })` share this
+ * with `setSearch`, so every writer produces the same URL for the same typed
+ * value — including schemas whose `serialize` is not the identity (defaults
+ * omitted, renamed keys). Returns null when the route has no schema and the
+ * caller should fall back to `formatSearch`. */
+export const serializeRouteSearch = (
+  id: string,
+  search: unknown,
+): string | null => {
+  const schema = findRouteNode(routesRef.current, id)?.options
+    .validateSearch;
+  if (!schema) return null;
+  const defaults = schema.parse({}) as Record<string, unknown>;
+  const partial =
+    typeof search === "object" && search !== null
+      ? (search as Record<string, unknown>)
+      : {};
+  const merged = { ...defaults, ...partial } as Record<string, unknown>;
+  const serialized = schema.serialize(merged as never) as WritableSearch;
+  // Free-form keys the caller passed but the schema doesn't own (`utm=…`)
+  // ride along untouched: the schema owns the keys it parses, nothing else.
+  for (const [key, value] of Object.entries(partial)) {
+    if (!(key in defaults) && !(key in serialized)) {
+      (serialized as Record<string, unknown>)[key] = value;
+    }
+  }
+  return formatSearch(serialized);
+};
+
 export const navigate = async (
   target: Parameters<RouterRuntime["navigate"]>[0],
 ) => {
@@ -63,7 +107,19 @@ export const navigate = async (
     return;
   }
   const next =
-    typeof target === "string" ? splitLocation(target) : resolveTarget(target);
+    typeof target === "string"
+      ? splitLocation(target)
+      : resolveTarget(
+          "to" in target &&
+          typeof target.to === "string" &&
+          typeof target.search === "object" &&
+          target.search !== null
+            ? (() => {
+                const search = serializeRouteSearch(target.to, target.search);
+                return search === null ? target : { ...target, search };
+              })()
+            : target,
+        );
   await loadLocation(next, {
     replace: typeof target !== "string" && target.replace === true,
   });
@@ -462,18 +518,43 @@ export const updateRouteSearch = (
     throw new Error(
       `[clear-safe-router] setSearch("${id}"): route is not in the active chain`,
     );
-  const raw = rawSearchParams(snapshot().location.search);
   const schema = match.route.options.validateSearch;
   // Merge over the CURRENT parsed value (not over the defaults): the caller
   // changes what it passes, the rest of the URL state survives. Without a
   // schema the raw record is the current value, so the semantics hold for
-  // schema-less routes too.
+  // schema-less routes too. When the CURRENT URL is invalid (parse throws —
+  // e.g. the user sits on the error page), merge over the schema's defaults
+  // instead: `setSearch` is the recovery path and must not throw
+  // synchronously. Only a schema whose defaults also fail propagates.
+  const raw = rawSearchParams(snapshot().location.search);
+  let current: Record<string, unknown>;
+  try {
+    current = schema ? schema.parse(raw) : raw;
+  } catch (error) {
+    if (!schema) throw error;
+    current = schema.parse({});
+  }
   const merged = {
-    ...(schema ? schema.parse(raw) : raw),
+    ...current,
     ...partial,
   } as Record<string, string | number | boolean | null | undefined>;
   const search = schema ? schema.serialize(merged) : merged;
+  // Keys the schema doesn't read (`utm=…`, params owned by sibling routes)
+  // ride along untouched: `setSearch` changes what it is given, not the rest
+  // of the URL. A key is schema-owned when parse produced it — even if
+  // serialize omitted it as a default.
+  if (schema) {
+    const parsedKeys = new Set(Object.keys(current as object));
+    for (const [key, value] of Object.entries(raw)) {
+      if (!parsedKeys.has(key) && !(key in (search as object))) {
+        (search as Record<string, unknown>)[key] = value;
+      }
+    }
+  }
   const formatted = formatSearch(search);
+  // Identical result is a no-op: the navigation would only push a duplicate
+  // history entry (same guard as `updateSearchParams`).
+  if (formatted === snapshot().location.search) return;
   void loadLocation({ ...snapshot().location, search: formatted });
 };
 export const submitRouteAction = async (

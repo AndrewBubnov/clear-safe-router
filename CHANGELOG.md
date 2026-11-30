@@ -10,7 +10,9 @@ All notable changes to `clear-safe-router` are documented here.
   can declare a search schema: `parse` turns the raw query into a typed
   object with defaults — repeated keys arrive as arrays
   (`?brand=a&brand=b` → `['a', 'b']`), and `serialize` writes arrays back as
-  repeated keys, so multi-value query state is fully typed. Throwing on
+  repeated keys, so multi-value query state is fully typed. `Route.useSearch()`
+  memoizes the parse per (schema, search string) — one object per state, stable
+  identity across renders. Throwing on
   garbage is a route error, rendered by `errorFallback`, and enforced on
   every navigation including fresh cache hits. Serialization omits defaults
   so a default state is a clean URL. Reads and writes are typed end-to-end:
@@ -23,6 +25,21 @@ All notable changes to `clear-safe-router` are documented here.
   record and `search` still accepts anything `formatSearch` eats. Like
   TanStack Router, the loader keeps receiving raw strings and parses on its
   own.
+- **One canonical search write path for schema routes.** `Link` and
+  `navigate({ to, search })` run the typed `search` through the TARGET
+  route's own schema — defaults applied from `parse({})`, the partial merged
+  over them, `serialize` back — so every writer (`Link`, `navigate`,
+  `Route.setSearch`) produces the same URL for the same typed value, even
+  when `serialize` is not the identity (defaults omitted, renamed keys).
+  `Route.setSearch` on an invalid URL (the parse throws — e.g. the user sits
+  on the error page) merges over the schema's defaults instead of throwing
+  synchronously: `setSearch` is the recovery path. An identical search result
+  is a no-op (no duplicate history entry) — the same guard `setSearchParams`
+  has. Keys the schema does not read ride along untouched: `setSearch`
+  preserves the rest of the current URL (`utm_source`, sibling-route params),
+  `Link`/`navigate` preserve free-form keys passed alongside the typed ones
+  (admitted by the `search` prop's type via a permissive record member that
+  keeps wrong typed members as compile errors).
 - **Readable `Link` errors for a wrong target.** `Link`'s props are now a
   union of full prop types instead of an intersection: a params error names
   the exact route and the exact missing/excess key (`Property 'params' is

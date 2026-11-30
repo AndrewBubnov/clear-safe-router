@@ -151,14 +151,20 @@ type ParamsFromSegments<Segments extends string> = Segments extends `${infer Hea
 export type ParamsFor<Id extends string> = ParamsFromSegments<Id extends `/${infer Rest}` ? Rest : Id>;
 type NonRoot<Id> = Id extends '__root__' ? never : Id;
 export type StrictParams<Id extends RouteId> = keyof ParamsFor<Id> extends never ? { params?: never } : { params: ParamsFor<Id> };
-/** What a caller may pass as `search` when navigating to `Id`: permissive
- * (anything `formatSearch` eats) when the route has no schema, otherwise the
- * schema's Partial read type (the router merges over the current parsed value
- * and applies defaults) — plus the permissive forms for free-form writes. */
+/** Explicit "does this route declare a schema" check. Deliberately NOT
+ * `SearchOfOptions<…> extends SearchParams`: a schema whose Output is
+ * structurally a string record must still be treated as a schema. */
+export type HasSearchSchema<Options> = Options extends { validateSearch: SearchSchema<any> } ? true : false;
+/** What a caller may pass as `search` when navigating to `Id`. Without a
+ * schema: permissive (anything `formatSearch` eats). With a schema: the
+ * schema's Partial read type — wrong member types are compile errors —
+ * intersected with a permissive record so free-form keys (`utm=…`) are
+ * admitted; the write path carries them through untouched. A `string` is
+ * always accepted as the raw escape hatch. */
 export type DestinationSearchInput<Id extends RouteId> =
-  SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never> extends SearchParams
-    ? string | Record<string, string | number | boolean | null | undefined>
-    : string | Partial<SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never>>;
+  HasSearchSchema<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never> extends true
+    ? string | (Partial<SearchOfOptions<Id extends keyof TypedRouterRouteMap ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] : never>> & Record<string, WritableSearchValue>)
+    : string | Record<string, string | number | boolean | null | undefined>;
 /** A mapped union (not a distributive conditional): every allowed `to` stays
  * a visible member, so a wrong-target error names all routes and the real
  * reason (missing param, excess param) instead of collapsing to one member. */

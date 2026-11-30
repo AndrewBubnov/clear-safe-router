@@ -51,6 +51,11 @@ export const useAction = (name: string) =>
     (input: Record<string, unknown>) => submitRouteAction(name, input),
     [name],
   );
+/** Raw access to the current location's query string — the tool for routes
+ * without a `validateSearch` schema, for free-form/multi-value writes on them,
+ * and for components that don't know the route. On a route WITH a schema
+ * prefer `Route.useSearch()` / `Route.setSearch()` — typed, defaults applied.
+ * Not deprecated: schema declaration is per-route and opt-in. */
 export const useSearchParams = () => {
   const state = useRouterSnapshot();
   // Stable identities across re-renders with the same search: memoized
