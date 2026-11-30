@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Root resolution order: CLEAR_ROUTER_ROOT (the vite plugin's contract) wins,
+// then the process cwd — a consumer invoking the script by path expects the
+// arguments to resolve against THEIR project, not against this package. The
+// old default (the package root itself) made `--routes src/routes` generate
+// into node_modules, which forced consumers into wrapper scripts.
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(process.env.CLEAR_ROUTER_ROOT ?? path.join(scriptRoot, '..'));
+const root = path.resolve(process.env.CLEAR_ROUTER_ROOT ?? process.cwd());
 const args = process.argv.slice(2);
 const argValue = name => {
   const index = args.indexOf(name);

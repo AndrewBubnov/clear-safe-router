@@ -116,6 +116,19 @@ The plugin generates the route tree on dev-server start and on every build, watc
 | `routesDirectory` | `string` | `'src/routes'` | Directory scanned for route files |
 | `generatedFile` | `string` | `'src/routeTree.gen.ts'` | Where the generated route tree is written |
 
+Without the plugin (CI, non-Vite setups, sandboxes that forbid child
+processes), the same generation runs through the package CLI — in-process,
+with paths resolved against the **current working directory**:
+
+```bash
+npx clear-safe-router generate                    # src/routes → src/routeTree.gen.ts
+npx clear-safe-router generate --routes app/routes --out app/routeTree.gen.ts
+```
+
+Resolution order for the generator: `CLEAR_ROUTER_ROOT` (what the Vite plugin
+sets) beats the process cwd. `CLEAR_ROUTER_ROUTES` / `CLEAR_ROUTER_OUTPUT`
+work the same way as the flags.
+
 ### 2. Create the root route
 
 ```tsx

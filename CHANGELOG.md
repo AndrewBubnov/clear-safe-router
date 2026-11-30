@@ -2,6 +2,21 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.0.5
+
+### Fixed
+
+- **The route generator resolves CLI arguments against the consumer's project.**
+  Without `CLEAR_ROUTER_ROOT`, `--routes`/`--out` resolved against the package
+  root, so a manual `node …/generate-routes.mjs --routes src/routes` wrote into
+  `node_modules` and forced consumers into wrapper scripts that set the env
+  var. The default base is now the process cwd; the Vite plugin's
+  `CLEAR_ROUTER_ROOT` contract is unchanged.
+- **`npx clear-safe-router generate`** — the same generation as a CLI
+  subcommand, running the generator in-process (no child process, so
+  sandboxes and CI that forbid spawned children with pipe stdio work too),
+  with the cwd-relative resolution above and `--routes`/`--out` flags.
+
 ## 1.0.4
 
 ### Fixed
