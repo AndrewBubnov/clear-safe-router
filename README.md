@@ -314,6 +314,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | `externalCache` | `boolean` | Marks routes whose data is owned by an external cache: the router cache stores values but never claims freshness — prefetch and navigation entries alike are always stale, so the loader re-runs on every navigation. Declared on a section route and inherited by children; a child can opt out with `false` |
 | `retry` | `number \| { count, delay }` | Revalidation retry policy — see [Retry](#retry) |
 | `optimistic` | `boolean` | Navigate instantly using stale cached data while it revalidates |
+| `keepPreviousData` | `boolean` | While pending, keep the previous loader data on screen instead of the pending fallback — see [Keep previous data](#keep-previous-data) |
 | `pollingInterval` | `number` | Revalidate this route's data every N ms while active (ignores `staleTime`) |
 | `minLoaderDuration` | `number` | Minimum time the pending fallback stays visible |
 | `scrollRestoration` | `boolean \| string[]` | Restore window scroll (`true`) or named containers (array of element `id`s) |
@@ -534,6 +535,20 @@ Caching semantics:
 ```tsx
 { optimistic: true }
 ```
+
+### Keep previous data
+
+While a navigation is pending, the pending fallback replaces the screen. On a re-lookup of the same route — most commonly a search-param change (`?page=2` → `?page=3`, a new filter combination) — that makes the table disappear and reappear. `keepPreviousData: true` holds the **previous committed data for this same route** on screen while the new combination loads, like TanStack Query's homonymous option:
+
+```tsx
+{ keepPreviousData: true }
+```
+
+Semantics worth knowing:
+
+- It applies only when the pending navigation targets the **same route object** (a param or search change on the active route), and the previous navigation already committed data for it — a first visit has nothing to keep. Navigating to a different route always shows its own fallback.
+- A loader **failure** still replaces the previous data with the error view — stale rows never mask a real failure.
+- Ordering with the other UX options: `optimistic` (render stale data before the pending state at all) → `keepPreviousData` (hold previous data during pending) → `pendingFallback` (nothing to keep).
 
 **Polling** revalidates on an interval while the route is active, ignoring `staleTime`; navigation away stops it. One polling timer runs at a time, and the deepest matched route declaring `pollingInterval` wins: if a layout polls every 30s and its child every 5s, only the child polls while both are active — a layout that must keep polling on its own needs its own polling on the child's data or a different structure:
 
