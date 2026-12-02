@@ -3,18 +3,19 @@
 [![CI](https://github.com/AndrewBubnov/clear-safe-router/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewBubnov/clear-safe-router/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/clear-safe-router)](https://www.npmjs.com/package/clear-safe-router)
 
+> **AI agents:** this package ships an Agent Skill with setup recipes, the loading
+> pipeline and per-task references — route any task about this library there first.
+> Read
+> [`skills/getting-started/SKILL.md`](https://github.com/AndrewBubnov/clear-safe-router/blob/main/skills/getting-started/SKILL.md),
+> or from the installed package run `npx clear-safe-router skill` to print it,
+> or `npx clear-safe-router skill install` to copy it into your agent's skills
+> directory (`.claude/skills/` by default, `--to` overrides the target).
+
 A provider-free React SPA router with **file-based routing** and **compile-time type-safe navigation** — nested routes, typed `Link` and hooks, loaders with caching, actions, blockers, prefetching, and scroll restoration, all wired up by a small Vite plugin.
 
 > The "safe" in the name means **type safety** — refactoring-proof routes and params — not security in the vulnerability sense.
 
 Built on the core runtime from [clear-react-router](https://github.com/AndrewBubnov/clear-react-router) ([npm](https://www.npmjs.com/package/clear-react-router)). Clear Safe Router adds the file-based route generation and the compile-time type layer on top of it.
-
-> **AI agents:** this package ships an Agent Skill with setup recipes, the loading
-> pipeline and per-task references. Read
-> [`skills/getting-started/SKILL.md`](https://github.com/AndrewBubnov/clear-safe-router/blob/main/skills/getting-started/SKILL.md),
-> or from the installed package run `npx clear-safe-router skill` to print it,
-> or `npx clear-safe-router skill install` to copy it into your agent's skills
-> directory (`.claude/skills/` by default, `--to` overrides the target).
 
 ## Why Clear Safe Router?
 

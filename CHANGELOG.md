@@ -64,6 +64,10 @@ All notable changes to `clear-safe-router` are documented here.
 - `Link` is generic over the target route ID (`<Link to="…">` narrows
   `params`/`search` to that one route's shapes).
 - `getRoute(...)` gains `setSearch`, matching the route object.
+- The README's AI-agents pointer moved to the first lines of the document
+  (external-review finding: the block sat deep in the intro and the reviewer
+  never found it during his whole experiment) and now opens with "route any
+  task about this library there first".
 - Core additions (all in `clear-safe-router/core`): `SearchSchema`,
   `SearchOfOptions`, `updateRouteSearch`, `StrictParams` export.
 
