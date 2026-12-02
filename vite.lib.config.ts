@@ -7,6 +7,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: false,
+    // Library build: no playground assets — the root public/ (favicon, llms.txt)
+    // belongs to the playground dev server, not to the published package.
+    copyPublicDir: false,
     lib: {
       entry: {
         index: resolve(import.meta.dirname, 'src/index.tsx'),

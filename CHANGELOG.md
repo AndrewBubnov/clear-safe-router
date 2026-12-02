@@ -19,7 +19,11 @@ All notable changes to `clear-safe-router` are documented here.
   relied on the old defaults should pass `activeClassName="active-link"`
   explicitly — the suffix existed for stylesheet isolation, but the
   surprise cost outweighed it (external-review finding).
-- README: the implicit-`<Outlet />` rule (no `component` → children render
+- Packaging: the library build no longer copies the playground's `public/`
+  into `dist/` (`copyPublicDir: false`) — `favicon.svg` and a stray
+  `llms.txt` copy no longer ship in the tarball.
+
+ (no `component` → children render
   automatically; with a `component` YOU render `<Outlet />`, else the dev
   warning fires) is now stated in the options table and the route-file
   conventions section, not only in the warning text itself.
