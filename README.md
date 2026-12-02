@@ -774,6 +774,18 @@ const add = useAction('add');
 await add({ text: 'Hello' });
 ```
 
+### `useActionState()`
+
+The stateful `useAction`: same lookup and automatic invalidation, but the
+outcome lands in state instead of throwing — the same contract as
+clear-react-router's `useActionState`, so both Clear routers share one API:
+
+```tsx
+const { run, isPending, data, error } = useActionState('add');
+await run({ text: 'Hello' }); // resolves to { data, error }, never throws
+// isPending while the action is in flight; data/error mirror the last attempt
+```
+
 ## Error Handling
 
 - **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). The error object is also available via typed status APIs.

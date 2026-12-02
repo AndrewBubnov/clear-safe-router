@@ -5,5 +5,6 @@ export { Link } from './link';
 export {
   useNavigate, useLocation, useRouteStatus, useCacheSnapshot, useAction,
   useSearchParams, useRestoreScroll, useBlocker, useInvalidate, useSubmitAction,
+  useActionState,
 } from './hooks';
 export { useRouterContext, routerRuntime, syncCacheSnapshot } from './runtime';

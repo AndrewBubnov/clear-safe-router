@@ -45,12 +45,46 @@ export const useCacheSnapshot = () => {
 let cacheSnapshotHintShown = false;
 
 /** Programmatic route action — the same automatic invalidation as
- * `useSubmitAction`, without the form/isSubmitting state. */
+ * `useSubmitAction`, without the form/isSubmitting state. Throws on failure;
+ * for a stateful variant that captures the outcome, use `useActionState`. */
 export const useAction = (name: string) =>
   useCallback(
     (input: Record<string, unknown>) => submitRouteAction(name, input),
     [name],
   );
+
+/** Stateful programmatic action: the same lookup and automatic invalidation
+ * as `useAction`, but the outcome lands in state instead of throwing —
+ * `run(input)` resolves to `{ data, error }`, while `isPending`, `data` and
+ * `error` mirror the latest attempt. Same contract as
+ * clear-react-router's `useActionState`. */
+export const useActionState = (name: string) => {
+  const [isPending, setIsPending] = useState(false);
+  const [data, setData] = useState<unknown>(undefined);
+  const [error, setError] = useState<Error | null>(null);
+  const run = useCallback(
+    async (input: Record<string, unknown>) => {
+      setIsPending(true);
+      setError(null);
+      try {
+        const result = await submitRouteAction(name, input);
+        setData(result);
+        return { data: result, error: null as Error | null };
+      } catch (submitError) {
+        const normalized =
+          submitError instanceof Error
+            ? submitError
+            : new Error(String(submitError));
+        setError(normalized);
+        return { data: null, error: normalized };
+      } finally {
+        setIsPending(false);
+      }
+    },
+    [name],
+  );
+  return { run, isPending, data, error } as const;
+};
 /** Raw access to the current location's query string — the tool for routes
  * without a `validateSearch` schema, for free-form/multi-value writes on them,
  * and for components that don't know the route. On a route WITH a schema

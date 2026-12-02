@@ -2,7 +2,7 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## Unreleased
+## 1.1.4
 
 ### Added
 
@@ -10,7 +10,13 @@ All notable changes to `clear-safe-router` are documented here.
   entry point on the route object itself, next to `useSearch`/`setSearch`
   (external-review finding: `RouteApi` made you import the global hook). Same
   semantics as `useInvalidate()`; it is a plain function, not a hook.
-- **`InvalidateTarget`** exported type for `invalidate`'s parameter.
+- **`useActionState(name)` → `{ run, isPending, data, error }`** (external-review
+  finding: the bare `useAction` throws and returns raw data, so projects mixing
+  the two Clear routers juggle `try/catch` and `result.error`). The stateful
+  variant captures the outcome — `run(input)` resolves to `{ data, error }`
+  without throwing, `isPending` mirrors the in-flight attempt. Same contract
+  as clear-react-router's `useActionState`; the bare `useAction` is unchanged.
+
 - Regression tests for trailing-slash invalidate targets
   (`invalidate('/tasks/')` reaches the index loader; the section re-run is the
   documented `withChildren` default) — the reviewer spent a debug cycle on
