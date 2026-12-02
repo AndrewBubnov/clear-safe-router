@@ -598,7 +598,9 @@ export const submitRouteAction = async (
       `Action "${name}" is not defined for route ${leaf.route.id}`,
     );
   const start = snapshot().location;
-  const result = await action(input);
+  // The declared payload type is contravariant (`never`, see RouteLogicOptions
+  // actions) so runtime input is passed untyped here.
+  const result = await (action as (data: Record<string, unknown>) => unknown)(input);
   await invalidate(`${start.pathname}${start.search}`, { force: true });
   return result;
 };

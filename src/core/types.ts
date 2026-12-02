@@ -92,7 +92,14 @@ export type RouteLogicOptions<P extends Record<string, string> = Record<string, 
   loader?: (args: LoaderArgs<P>) => unknown | Promise<unknown>;
   beforeLoad?: (args: BeforeLoadArgs<P>) => void | Promise<void>;
   afterLoad?: (args: Omit<RouteHookArgs<P>, 'redirect' | 'setContext'>) => void | Promise<void>;
-  actions?: (args: Omit<RouteHookArgs<P>, 'redirect'>) => Record<string, (data: Record<string, unknown>) => unknown | Promise<unknown>>;
+  // The payload is declared `never` on purpose: function parameters are
+  // checked contravariantly, so an action with a NARROWER payload
+  // (`(data: { text: string }) => …`) stays assignable while the declared
+  // shape stays call-compatible with any input. A `Record<string, unknown>`
+  // payload here made every narrowly-typed action a type error — and the
+  // error on the options object degraded inference for useSearch/useLoaderData
+  // across the whole route (external-review finding).
+  actions?: (args: Omit<RouteHookArgs<P>, 'redirect'>) => Record<string, (data: never) => unknown | Promise<unknown>>;
   staleTime?: number;
   /** Marks routes whose data is owned by an external cache (e.g. TanStack Query
    * passed via router context). The router cache then never claims freshness:

@@ -107,19 +107,20 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     ]);
   };
 
-  it('applies a custom activeClassName instead of the default active-link', async () => {
+  it('applies a custom activeClassName instead of the default active', async () => {
     const tree = navTree(
       <RawLink to="/about" activeClassName="custom-active" data-testid="about">About</RawLink>
     );
     renderAt('/', tree);
     const link = await screen.findByTestId('about');
     expect(link.className).not.toContain('custom-active');
-    expect(link.className).not.toContain('active-link');
+    // The bare default class is not applied either — the custom one replaces it.
+    expect(link.className.split(/\s+/)).not.toContain('active');
 
     await act(async () => { await navigate('/about'); });
 
     expect(link.className).toContain('custom-active');
-    expect(link.className).not.toContain('active-link');
+    expect(link.className.split(/\s+/)).not.toContain('active');
     expect(link.getAttribute('aria-current')).toBe('page');
   });
 
@@ -132,13 +133,13 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     );
     renderAt('/settings/profile', tree);
     await screen.findByText('Profile page');
-    expect(screen.getByTestId('settings').className).toContain('active-link');
-    expect(screen.getByTestId('settings-exact').className).not.toContain('active-link');
+    expect(screen.getByTestId('settings').className).toContain('active');
+    expect(screen.getByTestId('settings-exact').className).not.toContain('active');
 
     await act(async () => { await navigate('/settings'); });
     await screen.findByText('Settings page');
-    expect(screen.getByTestId('settings').className).toContain('active-link');
-    expect(screen.getByTestId('settings-exact').className).toContain('active-link');
+    expect(screen.getByTestId('settings').className).toContain('active');
+    expect(screen.getByTestId('settings-exact').className).toContain('active');
   });
 
   it('forwards aria-* and data-* props to the anchor and moves aria-current', async () => {
@@ -361,11 +362,11 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     ]);
     renderAt('/search?foo=bar', tree);
     await screen.findByText('Search page');
-    expect(screen.getByTestId('with-search').className).toContain('active-link');
+    expect(screen.getByTestId('with-search').className).toContain('active');
 
     await act(async () => { await navigate('/search'); });
-    expect(screen.getByTestId('with-search').className).not.toContain('active-link');
-    expect(screen.getByTestId('no-search').className).toContain('active-link');
+    expect(screen.getByTestId('with-search').className).not.toContain('active');
+    expect(screen.getByTestId('no-search').className).toContain('active');
   });
 
   it('waits for beforeNavigate before navigating', async () => {

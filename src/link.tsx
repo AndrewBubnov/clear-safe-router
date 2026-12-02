@@ -13,7 +13,7 @@ const isMobile = () => getRouterEnv().isSmallTouchDevice();
 export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>) => {
   const {
     to, toRaw, params, search, state, replace, onClick: onClickProp, onMouseEnter: onMouseEnterProp, onMouseLeave: onMouseLeaveProp, target, download,
-    children, className: classNameInput, activeClassName = 'active-link', pendingClassName = 'pending-link', style: styleInput,
+    children, className: classNameInput, activeClassName = 'active', pendingClassName = 'pending', style: styleInput,
     prefetch: linkPrefetch = 'auto', hoverPrefetchDelay, beforeNavigate, exact = false, as, ...restProps
   } = props as LinkProps & {
     to?: string; toRaw?: string; params?: Record<string, string | number>;

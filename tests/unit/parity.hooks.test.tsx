@@ -101,8 +101,8 @@ describe('Link parity additions (original Link.test.tsx)', () => {
     const withSearchDefault = screen.getByTestId('with-search-default');
     await act(async () => { withSearch.click(); });
     await waitFor(() => expect(withSearch.className).toContain('my-pending'));
-    expect(withSearchDefault.className).toContain('pending-link');
-    expect(noSearch.className).not.toContain('pending-link');
+    expect(withSearchDefault.className).toContain('pending');
+    expect(noSearch.className).not.toContain('pending');
     await act(async () => { resolveLoader('data'); });
     await screen.findByText('Search page');
   });

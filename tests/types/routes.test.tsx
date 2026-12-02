@@ -104,4 +104,20 @@ const rangeSchemaLink = <Link to="/probe/range-schema" search={{ range: { from: 
 // @ts-expect-error a string-schema route still rejects numbers
 const identitySchemaWrong = <Link to="/probe/identity-schema" search={{ q: 1 }} />;
 
-void [validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];
+// A NARROW action payload must typecheck without poisoning route inference
+// (external-review finding: a `Record<string, unknown>` payload made every
+// narrowly-typed action a TS2322 that degraded useSearch/useLoaderData to
+// unknown across the whole options object).
+const narrowActionOptions = {
+  loader: () => 42,
+  actions: () => ({
+    rename: async (data: { text: string }) => data.text,
+    touch: async () => 'ok',
+    loose: async (data: Record<string, unknown>) => data,
+  }),
+  component: () => null,
+};
+// Inference survives: the loader data is still a number, not unknown.
+const narrowActionLoaderData: number = narrowActionOptions.loader();
+
+void [narrowActionOptions, narrowActionLoaderData, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];

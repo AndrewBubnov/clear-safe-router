@@ -301,7 +301,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically |
+| `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically. **With a `component`, rendering `<Outlet />` is on you** — children don't render without it (a dev warning fires) |
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
 | `validateSearch` | `{ parse(raw: Record<string, string \| string\[\]>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined \| (string \| number)\[\]> }` | Typed search contract (repeated keys arrive as arrays, arrays serialize back) — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
 | `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders |
@@ -369,7 +369,7 @@ productRoute.useLoaderData();       // typed from the route's loader — the gen
 
 ### Nested routes & layouts
 
-A folder nests under its `route.tsx` (or sibling file). A parent route needs **no component**: the router renders an implicit `<Outlet />` for any route whose children match. Add a `component` only when the parent itself renders content — then it must render `<Outlet />` where children appear.
+A folder nests under its `route.tsx` (or sibling file). A parent route needs **no component**: the router renders an implicit `<Outlet />` for any route whose children match. Add a `component` only when the parent itself renders content — then it **must render `<Outlet />`** where children appear. A component that doesn't (e.g. it returns `null` or just layout chrome) silently renders nothing below it — in dev the router warns `does not render <Outlet />`; no component at all is the way to get the implicit Outlet back.
 
 ```tsx
 // src/routes/nest/route.tsx — layout-only parent
@@ -454,8 +454,8 @@ Catch-all routes take their special param:
 | `children` | `ReactNode` | required | Link content |
 | `className` | `string \| ({ isActive, isPending }) => string` | `undefined` | Class name(s), optionally dynamic |
 | `style` | `CSSProperties \| ({ isActive, isPending }) => CSSProperties` | `undefined` | Inline styles, optionally dynamic |
-| `activeClassName` | `string` | `'active-link'` | Applied when the link matches the current URL |
-| `pendingClassName` | `string` | `'pending-link'` | Applied while the link's target is loading |
+| `activeClassName` | `string` | `'active'` | Applied when the link matches the current URL |
+| `pendingClassName` | `string` | `'pending'` | Applied while the link's target is loading |
 
 Active matching: `'/'` matches only exactly `'/'`; any other target is active on exact match or — with the default `exact={false}` — on nested URLs too. Pass `exact` on contextual links (e.g. a back-link to `/settings`) when a child URL should not keep the link active.
 
@@ -738,7 +738,7 @@ A redirect aborts the current navigation chain and loads the target location ins
 
 ## Route Actions
 
-Route-scoped mutations. After a successful action, the route it was triggered from is automatically invalidated (its loader re-runs in the background):
+Route-scoped mutations. After a successful action, the route it was triggered from is automatically invalidated (its loader re-runs in the background). Handlers may type their payload narrowly — the declared option type admits any narrower payload:
 
 ```tsx
 export const Route = createFileRoute('/notes')({
@@ -989,12 +989,25 @@ resetting its state between tests:
 import { resetRouterState, setRouterConfig } from 'clear-safe-router/core';
 
 afterEach(() => resetRouterState());
+
+beforeEach(() => {
+  resetRouterState();
+  window.history.replaceState({}, '', '/'); // the URL is untouched by the reset — set it up yourself
+});
 ```
 
-`resetRouterState()` clears the cache, flights, errors, scroll map, context and
-blocker state — it does **not** reset `RouterEnv` or `routerConfig`; restore
-those explicitly if a test changed them. `setRouterConfig(tree)` registers a
-route tree without rendering.
+The reset clears the loader cache, in-flight loads, errors, the scroll map,
+context and blocker state — the URL is untouched (set up `window.history`
+yourself after the call) and the router renders nothing until the next
+navigation selects a route, which makes it handy in Storybook to re-run a
+story from a clean router. It does **not** reset `RouterEnv` or
+`routerConfig`; restore those explicitly if a test changed them.
+`setRouterConfig(tree)` registers a route tree without rendering.
+
+Async navigation inside React tests (`navigate`, `invalidate`) triggers
+React's `act(...)` advisory — wrap the call in `await act(async () => { ... })`
+the same way you would any async state update; the router cannot do this for
+you from library code.
 
 For tests that install a memory environment instead of a DOM, see the
 `RouterEnv` section above — the core compiles and runs without a browser.

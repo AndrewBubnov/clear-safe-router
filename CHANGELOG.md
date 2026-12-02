@@ -2,7 +2,28 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## 1.1.4
+## 1.2.0
+
+### Changed
+
+- **`Link`'s default `activeClassName` is `'active'`** (was `'active-link'`),
+  and the default `pendingClassName` is `'pending'` (was `'pending-link'`).
+  External-review finding: a link without explicit classes silently got no
+  highlight under the common `.active` stylesheet convention. Projects that
+  relied on the old defaults should pass `activeClassName="active-link"`
+  explicitly — the suffix existed for stylesheet isolation, but the
+  surprise cost outweighed it (external-review finding).
+- README: the implicit-`<Outlet />` rule (no `component` → children render
+  automatically; with a `component` YOU render `<Outlet />`, else the dev
+  warning fires) is now stated in the options table and the route-file
+  conventions section, not only in the warning text itself.
+- README Testing section: the `beforeEach` reset pattern now spells out what
+  the reset covers and what it leaves alone ("the URL is untouched", "renders
+  nothing until the next navigation"), adds the Storybook use case and
+  `act(...)` guidance for async navigation in React tests (external-review
+  finding; `resetRouterState` stays a `clear-safe-router/core` export — this
+  package's own convention).
+
 
 ### Added
 
@@ -10,7 +31,14 @@ All notable changes to `clear-safe-router` are documented here.
   entry point on the route object itself, next to `useSearch`/`setSearch`
   (external-review finding: `RouteApi` made you import the global hook). Same
   semantics as `useInvalidate()`; it is a plain function, not a hook.
-- **`useActionState(name)` → `{ run, isPending, data, error }`** (external-review
+- **Narrow action payloads no longer poison route typing.** The declared
+  `actions` record accepted only `(data: Record<string, unknown>) => …`, so an
+  action with a narrower payload (`(data: { text: string }) => …`) was a
+  `TS2322` — and the error on the options object degraded inference for
+  `useSearch`/`useLoaderData` across the whole route (external-review
+  finding). The declared payload is now contravariant (`never`), which stays
+  call-compatible with any input while admitting every narrower handler.
+ (external-review
   finding: the bare `useAction` throws and returns raw data, so projects mixing
   the two Clear routers juggle `try/catch` and `result.error`). The stateful
   variant captures the outcome — `run(input)` resolves to `{ data, error }`

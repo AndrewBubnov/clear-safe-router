@@ -62,11 +62,11 @@ describe('Link parity (original Link.test.tsx)', () => {
     expect(screen.getByTestId('search-object').getAttribute('href')).toBe('/search?q=hello&page=2');
   });
 
-  it('applies active-link by default, custom activeClassName, and exact matching', () => {
+  it('applies active by default, custom activeClassName, and exact matching', () => {
     renderAt('/', tree());
-    expect(screen.getByTestId('home-self').className).toContain('active-link');
-    expect(screen.getByTestId('about-link').className).not.toContain('active-link');
-    expect(screen.getByTestId('about-exact').className).not.toContain('active-link');
+    expect(screen.getByTestId('home-self').className).toContain('active');
+    expect(screen.getByTestId('about-link').className).not.toContain('active');
+    expect(screen.getByTestId('about-exact').className).not.toContain('active');
     expect(screen.getByTestId('dynamic-class').className).toContain('dynamic-inactive');
   });
 
@@ -75,7 +75,7 @@ describe('Link parity (original Link.test.tsx)', () => {
     expect(screen.getByTestId('dynamic-style').style.color).toBe('blue');
     await act(async () => { screen.getByTestId('about-link').click(); });
     await screen.findByText('About page');
-    expect(screen.getByTestId('about-link-there').className).toContain('active-link');
+    expect(screen.getByTestId('about-link-there').className).toContain('active');
     expect(screen.getByTestId('about-link-there').className).not.toContain('dynamic-inactive');
   });
 
