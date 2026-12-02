@@ -6,7 +6,13 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Changed
 
-- **`Link`'s default `activeClassName` is `'active'`** (was `'active-link'`),
+- **`exact` links now treat a trailing slash as the same URL.** `isActive`
+  compared pathnames literally, so `<Link to="/playground" exact>` never lit
+  up on `/playground/` — the playground's Home nav entry was dead on any
+  deep-linked index URL (external-review-adjacent finding). The exact
+  comparison canonicalizes both sides; the loose prefix match was already
+  slash-lenient.
+ (was `'active-link'`),
   and the default `pendingClassName` is `'pending'` (was `'pending-link'`).
   External-review finding: a link without explicit classes silently got no
   highlight under the common `.active` stylesheet convention. Projects that

@@ -61,13 +61,18 @@ export const useRouteData = (id: string) => {
  * state actually flips (parity with the original clear-router Link).
  */
 export const useLinkState = (pathname: string, search: string, exact: boolean) => {
+  // Trailing slashes are not route identity for the active check: a link to
+  // `/playground` must be active at `/playground/` too (index URLs carry the
+  // slash — the reviewer's nav never lit up on a deep-linked home page).
+  const canonical = (value: string) =>
+    value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value;
   const select = () => {
     const state = snapshot();
     const current = `${state.location.pathname}${state.location.search}`;
     const target = `${pathname}${search}`;
     const active = search === ''
       ? exact
-        ? state.location.pathname === pathname
+        ? canonical(state.location.pathname) === canonical(pathname)
         : pathname === '/'
           ? state.location.pathname === '/'
           : state.location.pathname === pathname || state.location.pathname.startsWith(`${pathname}/`)
