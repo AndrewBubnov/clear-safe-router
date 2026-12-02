@@ -137,7 +137,7 @@ root {
 
 .pg-nav-link {
 	flex: none;
-	padding: 4px 8px;
+	padding: 5px 10px;
 	border: 1px solid transparent;
 	border-radius: 999px;
 	color: var(--text);
@@ -1408,7 +1408,7 @@ h1 {
 
 /* 15 nav links at the 15px scale need ~1280px; collapse below it so they
  * never clip. */
-@media (width < 1250px) {
+@media (width < 1270px) {
 	:root {
 		--header-h: 60px;
 	}
