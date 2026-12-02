@@ -142,6 +142,8 @@ export type CacheSnapshotEntry = {
 export type CacheSnapshot = CacheSnapshotEntry[];
 export type InvalidateResult = { path: string; data: unknown; error: Error | null };
 export type InvalidateOptions = { withChildren?: boolean; force?: boolean; staleOnly?: boolean };
+/** Anything `invalidate` accepts: current route (undefined), path(s), or a typed target. */
+export type InvalidateTarget = string | string[] | { to: RouteId; params?: Record<string, string> };
 
 export type DefaultPrefetch = 'hover' | 'render' | 'viewport' | 'none' | 'auto';
 export type NavigateOptions = { search?: string | Record<string, string | number | boolean | null | undefined>; state?: unknown; replace?: boolean };
@@ -177,6 +179,6 @@ export type TypedDestination<Id extends RouteId = NonRoot<RouteId>> = {
 export type NavigateTarget = TypedDestination | string | -1 | ({ toRaw: string } & NavigateOptions);
 export type RouterRuntime = {
   navigate(target: NavigateTarget): Promise<void>;
-  invalidate(target?: string | string[] | { to: RouteId; params?: Record<string, string> }, options?: { withChildren?: boolean; staleOnly?: boolean; force?: boolean }): Promise<InvalidateResult[]>;
+  invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
   prefetch(target: string | { to: RouteId; params?: Record<string, string> }, signal?: AbortSignal): Promise<void>;
 };

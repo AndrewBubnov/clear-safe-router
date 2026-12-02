@@ -332,6 +332,8 @@ The single export a route file provides. `id` is the file's route ID; the type l
 }
 ```
 
+`search` is already a **plain record** - pass it straight to your parser, no `new URLSearchParams(location.search)` needed: `loader: ({ search }) => loadTasks(parseTaskFilters(search))`. Reach for `location.search` (a string) only for multi-value keys (`getAll`).
+
 The `loader` additionally receives:
 
 ```ts

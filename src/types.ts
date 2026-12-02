@@ -18,6 +18,9 @@ import {
   type DestinationSearchInput,
   type SearchOfOptions,
   type StrictParams,
+  type InvalidateOptions,
+  type InvalidateResult,
+  type InvalidateTarget,
   type TypedRouterRouteMap,
 } from './core/types';
 import { LAZY_MARKER } from './core/constants';
@@ -30,6 +33,7 @@ export type {
   DefaultPrefetch,
   InvalidateOptions,
   InvalidateResult,
+  InvalidateTarget,
   LoaderArgs,
   LazyModule,
   NavigateOptions,
@@ -88,6 +92,9 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
    * schema (defaults omitted) and navigates (a full navigation, like
    * `setSearchParams`). */
   setSearch(input: Partial<SearchFor<Options>>): void;
+  /** Revalidates this route's cached data — the same `invalidate` the global
+   * hook returns, bound to nothing (target is yours to choose). */
+  invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
   useLoaderData<T = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
@@ -97,6 +104,7 @@ export type RouteApi<Id extends RouteId = RouteId> = {
   useParams(): ParamsFor<Id>;
   useSearch(): SearchForId<Id>;
   setSearch(input: SearchInputForId<Id>): void;
+  invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
   useLoaderData<T = LoaderDataFor<Id>>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };

@@ -2,6 +2,52 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## Unreleased
+
+### Added
+
+- **`Route.invalidate(...)` / `getRoute(...).invalidate(...)`** — the revalidation
+  entry point on the route object itself, next to `useSearch`/`setSearch`
+  (external-review finding: `RouteApi` made you import the global hook). Same
+  semantics as `useInvalidate()`; it is a plain function, not a hook.
+- **`InvalidateTarget`** exported type for `invalidate`'s parameter.
+- Regression tests for trailing-slash invalidate targets
+  (`invalidate('/tasks/')` reaches the index loader; the section re-run is the
+  documented `withChildren` default) — the reviewer spent a debug cycle on
+  this shape.
+- README/skill note that `loader.search` is already a plain record — parse it
+  directly, `new URLSearchParams(location.search)` is only for multi-value
+  `getAll` reads (the reviewer wrapped it redundantly twice).
+
+## 1.1.3
+
+### Documentation
+
+- The README's AI-agents pointer moved to the first lines of the document
+  (external-review finding: the block sat deep in the intro and the reviewer
+  never found it during his whole experiment) and now opens with "route any
+  task about this library there first".
+
+## 1.1.2
+
+### Documentation
+
+- `keepPreviousData` documented in the options table and a dedicated
+  "Keep previous data" section — it previously lived only in the Agent Skill
+  references.
+
+## 1.1.1
+
+### Fixed
+
+- **False `Route "__root__" does not render <Outlet />` warning on a working
+  error/404 page.** When a route component throws and the router's
+  `errorBoundary` renders the fallback, the route tree unmounts — including
+  its Outlets — so the dev check saw an unregistered child and accused the
+  root of hiding children. The check now requires the ROOT route's Outlet to
+  be registered (the sentinel that the chain actually rendered) before it
+  reports anything.
+
 ## 1.1.0
 
 ### Added
@@ -49,25 +95,11 @@ All notable changes to `clear-safe-router` are documented here.
   static route) instead of the old `Property 'to' does not exist`; an unknown
   route ID now lists every allowed ID in the message.
 
-### Fixed
-
-- **False `Route "__root__" does not render <Outlet />` warning on a working
-  error/404 page.** When a route component throws and the router's
-  `errorBoundary` renders the fallback, the route tree unmounts — including
-  its Outlets — so the dev check saw an unregistered child and accused the
-  root of hiding children. The check now requires the ROOT route's Outlet to
-  be registered (the sentinel that the chain actually rendered) before it
-  reports anything.
-
 ### Changed
 
 - `Link` is generic over the target route ID (`<Link to="…">` narrows
   `params`/`search` to that one route's shapes).
 - `getRoute(...)` gains `setSearch`, matching the route object.
-- The README's AI-agents pointer moved to the first lines of the document
-  (external-review finding: the block sat deep in the intro and the reviewer
-  never found it during his whole experiment) and now opens with "route any
-  task about this library there first".
 - Core additions (all in `clear-safe-router/core`): `SearchSchema`,
   `SearchOfOptions`, `updateRouteSearch`, `StrictParams` export.
 

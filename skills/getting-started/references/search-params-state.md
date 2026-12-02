@@ -47,12 +47,18 @@ reference implementation. Shape to copy:
 - Route: `loader` + `staleTime` + `keepPreviousData: true` + `pendingFallback`.
 
 ```tsx
-// Server-side multi-value filter: read the raw search, not the collapsed object.
+// Multi-value filter: read the raw location.search (getAll) — the collapsed
+// `search` arg cannot express repeated keys.
 loader: ({ location }) => {
 	const brands = new URLSearchParams(location.search).getAll('brand');
 	return fetchRows({ brands, search: location.search });
 };
 ```
+
+For single-value schemas, do NOT wrap: the `search` arg is already a plain
+record — `loader: ({ search }) => fetchRows(parseFilters(search))` is enough.
+Reaching for `new URLSearchParams(location.search)` there is a common
+reviewer-flagged redundancy.
 
 ## Typed search: `validateSearch`
 
