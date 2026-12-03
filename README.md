@@ -826,6 +826,15 @@ await run({ text: 'Hello' }); // resolves to { data, error }, never throws
 // isPending while the action is in flight; data/error mirror the last attempt
 ```
 
+The global hook is name-agnostic (no route identity) and takes no generics —
+the typed variant lives on the route object and `getRoute(id)`, where the name,
+payload and result type come from the route's own `actions` declaration:
+
+```tsx
+const { run, isPending, data, error } = getRoute('/notes').useActionState('add');
+await run({ text: 'Hello' }); // payload and data typed from the actions declaration
+```
+
 ## Error Handling
 
 - **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). The error object is also available via typed status APIs.

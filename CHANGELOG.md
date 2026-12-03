@@ -2,6 +2,20 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.2
+
+### Documentation
+
+- Docs sharpness from the external documentation review: the Skill now states
+  the invalidation split explicitly ("automatic for the CURRENT route only,
+  related routes are manual" — the old "automatic invalidation of affected
+  cache" read as if all affected screens update themselves, which produced a
+  duplicated-invalidation bug), a guardrail row for trailing-slash index ids
+  (`getRoute('/tasks')` vs `/tasks/`), the README `useActionState` section
+  points at the typed route-object variant (the global hook takes no
+  generics — `TS2558` when tried), and `clear-safe-router skill` prints the
+  package version so an agent knows which release the skill describes.
+
 ## 1.3.1
 
 ### Fixed

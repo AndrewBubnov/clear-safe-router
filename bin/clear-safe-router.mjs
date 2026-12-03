@@ -18,10 +18,11 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const skillDir = path.join(packageRoot, 'skills', 'getting-started');
 const SKILL = path.join(skillDir, 'SKILL.md');
 const HINT = '[clear-safe-router]';
+const { version } = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
 
 const usage = () =>
   [
-    `${HINT} usage:`,
+    `${HINT} usage (package version ${version} — the skill describes THIS version):`,
     '  clear-safe-router skill                 print the AI skill (SKILL.md)',
     '  clear-safe-router skill install         copy into ./.claude/skills/clear-safe-router/',
     '  clear-safe-router skill install --to X  copy into <X>/clear-safe-router/',

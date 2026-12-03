@@ -87,8 +87,9 @@ The whole surface, one line each — details live in the references (load by
   `defaultBeforeLoad`.
 - **Blocking** — `useBlocker` for dirty forms: charged → blocked →
   `proceed()`/`reset()`.
-- **Actions** — route-owned mutations via `actions` + `useSubmitAction`, with
-  automatic invalidation of affected cache.
+- **Actions** — route-owned mutations via `actions` + `useSubmitAction`;
+  invalidation is automatic for the CURRENT route only, related routes are
+  manual (`invalidate(...)`).
 - **Prefetch** — `defaultPrefetch: 'hover' | 'viewport' | 'none'`, per-link
   override, concurrency 4/2, never supersedes a running flight.
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
@@ -142,6 +143,7 @@ router-comparison build:
 | A manual `invalidate([...])` triggers a duplicate fetch | The route whose action ran is invalidated automatically; list only OTHER affected routes |
 | A cache/invalidation test "passes" | Full page reloads reset the in-memory cache — test invalidation with SPA navigation, inside `staleTime` |
 | Garbage query values (`?status=garbage`) reached the data | Parse and normalize in the schema/parse step; never trust the raw string beyond the parse |
+| `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section; both spellings match `invalidate()` targets |
 | Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |
 | "Late" answers overwrite fresh ones on fast navigation | Pass the loader's `signal` into `fetch` and abort on it |
 | Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |
