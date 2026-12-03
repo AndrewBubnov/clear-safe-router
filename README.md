@@ -591,7 +591,28 @@ Rules of the recipe:
 
 - **Flag the section `externalCache: true`.** The router cache then stores values but never claims freshness on those routes: prefetch and navigation entries alike are always stale, so the loader re-runs on every navigation and the external cache stays the single freshness authority — no route `staleTime` (even `Infinity`) or global `defaultStaleTime` can override that, and hover prefetch keeps warming the external cache (hover→click dedup simply moves to the external cache). The flag is declared once on the section route and inherited by children (a child can opt out with `false`). For mixed apps (some routes on the external cache, some on the router's own) flag sections rather than setting `defaultExternalCache` on `<Router>` — a global default would make router-cache routes re-run their loaders on every navigation too.
 - **Invalidate facts, not URLs.** From actions: `queryClient.invalidateQueries({ queryKey: ['product', id] })`. That is usually the whole job: active `useQuery` subscriptions refetch immediately, and the route snapshot catches up on the next navigation (the loader sees the stale fact and refetches). Pattern-based router `invalidate()` walks the router's own cache keys and cannot see external entries; it only re-runs loaders, so call it after invalidating the fact solely when you need the loader snapshot refreshed while staying on the page.
-- **Mutations** belong to the external cache's primitives (`useMutation`, optimistic updates with rollback); router actions stay for view-level side effects.
+- **Mutations** belong to the external cache's primitives (`useMutation`, optimistic updates with rollback); router actions stay for view-level side effects. The glue recipe: the optimistic write goes through the external cache's own primitives, the router action stays the side-effect runner, rollback is yours.
+
+```tsx
+// pages/ProductPage.tsx — optimistic rename, the two worlds glued together:
+const RenameButton = ({ productId }: { productId: string }) => {
+  const rename = getRoute('/products/$productId').useAction('rename');
+  const queryClient = useQueryClient();
+  const onClick = async (nextTitle: string) => {
+    const previous = queryClient.getQueryData(['product', productId]); // 1) snapshot for rollback
+    queryClient.setQueryData(['product', productId], { ...previous, title: nextTitle }); // 2) optimistic write
+    try {
+      await rename({ title: nextTitle }); // 3) the router action — automatic route invalidation
+      queryClient.invalidateQueries({ queryKey: ['product', productId] }); // 4) re-fetch the fact
+    } catch {
+      queryClient.setQueryData(['product', productId], previous); // 5) rollback on failure
+    }
+  };
+  return <button onClick={() => onClick('New title')}>Rename</button>;
+};
+```
+
+The sequence matters: the optimistic write happens in the external cache (steps 1–2), the router action runs the side effect and its automatic route invalidation re-runs the loader — which resolves through `queryClient.query()` and serves the optimistic value instantly (step 3), then the fact invalidation makes the external cache refetch (step 4), and a failure rolls the optimistic write back (step 5). For multi-field mutations TanStack's `useMutation({ mutationFn, onMutate, onError })` is the idiomatic shell for the same steps.
 - `LoaderArgs.context` is intentionally loosely typed (`Record<string, unknown>`) — instead of casting in every loader, wrap the lookup in a one-line helper that throws if the client is missing:
 
 ```ts

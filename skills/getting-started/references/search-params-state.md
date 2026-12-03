@@ -96,3 +96,14 @@ covers multi-value query state — arrays are first-class — so prefer it over
 raw `setSearchParams` for anything with a fixed shape. Keep raw
 `setSearchParams` for open-ended query state and components that don't know
 the route.
+
+## Guardrails
+
+- **Defaults are omitted from the URL by design.** A schema default serializes
+  to a clean URL. Verify state by parsing `URLSearchParams` and checking values
+  — a string comparison against the whole URL fails on the omitted-defaults
+  contract (a different router may keep `?priority=all`-style defaults in the
+  URL; this one does not).
+- **Parse, then normalize.** Unknown/garbage values must be resolved by the
+  schema (`parse` throws → `errorFallback`) or by the loader's own parser —
+  raw query strings never flow into the data layer unvalidated.

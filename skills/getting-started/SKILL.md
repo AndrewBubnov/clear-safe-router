@@ -125,6 +125,28 @@ The whole surface, one line each — details live in the references (load by
   loader; superseding a navigation cancels the previous flight. Do not create
   your own `AbortController` for loaders.
 
+## Guardrails — symptoms that cost real time
+
+Check these before debugging; each rule came from an actual failure in a
+router-comparison build:
+
+| Symptom | Rule |
+|---|---|
+| `tsc` falls over with "module not found" on a clean clone | `routeTree.gen.ts` is generated, not shipped — run the generator (or the dev server) before typecheck/build. The Vite plugin does this on dev/build start; CI scripts must call `clear-safe-router generate` first |
+| A renamed/moved route file still resolves to the old id | Regenerate and verify the generated file contains the new id; the tree is not "fixed up" on rename |
+| Layout rendered, child page missing | A section `route.tsx` **must render `<Outlet />`** for children (or omit `component` for the implicit one); in dev the router warns `does not render <Outlet />` |
+| 404 rendered without the app shell | Keep `$.tsx` at the routes root so the catch-all matches under the root layout |
+| Redirect broke Back/Forward or tests | Redirect only via `redirect()` inside `beforeLoad`; never `navigate()`/`location.href` |
+| URL changed, data is stale | Search params are part of the cache key — the loader re-runs only if the navigation went through `setSearchParams`/`Link`/`navigate`, not a manual `history` write |
+| After a mutation a RELATED screen shows stale data | The cache is keyed by route+search, not by entity — invalidate every affected route explicitly and verify each linked screen |
+| A manual `invalidate([...])` triggers a duplicate fetch | The route whose action ran is invalidated automatically; list only OTHER affected routes |
+| A cache/invalidation test "passes" | Full page reloads reset the in-memory cache — test invalidation with SPA navigation, inside `staleTime` |
+| Garbage query values (`?status=garbage`) reached the data | Parse and normalize in the schema/parse step; never trust the raw string beyond the parse |
+| Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |
+| "Late" answers overwrite fresh ones on fast navigation | Pass the loader's `signal` into `fetch` and abort on it |
+| Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |
+| README/docs disagree with observed behavior | Trust the installed source (`dist/*.d.ts`, network log) over documentation; this repo's README documents current behavior — older installed versions differ |
+
 ## Load by task
 
 - Route files, nesting, layouts, Outlet, params, catch-all, lazy components →

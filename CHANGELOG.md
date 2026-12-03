@@ -2,6 +2,38 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.1
+
+### Fixed
+
+- The typed-actions contract test is actually typechecked now:
+  `tests/types/tsconfig.json` referenced a stale filename, so the file was
+  silently excluded from `tsc` (and its imports had gone missing with it) —
+  caught by an external review via `--listFilesOnly`. The contract
+  (names/payloads/results, action-less routes reject every name) is verified
+  as part of `npm run typecheck` again.
+- The leaf-rule runtime test now asserts the rejection
+  ("No actions are defined for the active route") instead of a no-op —
+  removing an unhandled rejection from the suite.
+- `.gitignore`: the bare `types` pattern anchored to `/types` — it silently
+  ignored any renamed file under `tests/types/`.
+
+### Documentation
+
+- README: an optimistic-mutation recipe for routes on an external cache —
+  the optimistic write via `queryClient.setQueryData` (snapshot → rollback),
+  the router action as the side-effect runner with its automatic route
+  invalidation, the fact invalidation on success (the bridge between the two
+  worlds was implied but never shown).
+- Agent Skill: a **Guardrails** section — fourteen symptom→rule pairs drawn
+  from real failures in a three-router comparison build (generate before
+  typecheck, regenerate after route-file renames, missing `<Outlet />`,
+  catch-all at the root, redirect syntax, route+search cache keys vs entities,
+  SPA-navigation-only cache tests, rollback by mutation key, one in-flight
+  mutation per entity, direct-URL/Back checklist). References gained the
+  topic-specific guardrails (routes/loaders, search defaults vs URL strings,
+  invalidation/mutation pitfalls).
+
 ## 1.3.0
 
 ### Added
@@ -29,7 +61,7 @@ All notable changes to `clear-safe-router` are documented here.
   deep-linked index URL (external-review-adjacent finding). The exact
   comparison canonicalizes both sides; the loose prefix match was already
   slash-lenient.
- (was `'active-link'`),
+- **`Link`'s default `activeClassName` is `'active'`** (was `'active-link'`),
   and the default `pendingClassName` is `'pending'` (was `'pending-link'`).
   External-review finding: a link without explicit classes silently got no
   highlight under the common `.active` stylesheet convention. Projects that
@@ -40,7 +72,7 @@ All notable changes to `clear-safe-router` are documented here.
   into `dist/` (`copyPublicDir: false`) — `favicon.svg` and a stray
   `llms.txt` copy no longer ship in the tarball.
 
- (no `component` → children render
+- README: the implicit-`<Outlet />` rule (no `component` → children render
   automatically; with a `component` YOU render `<Outlet />`, else the dev
   warning fires) is now stated in the options table and the route-file
   conventions section, not only in the warning text itself.
@@ -64,7 +96,7 @@ All notable changes to `clear-safe-router` are documented here.
   `useSearch`/`useLoaderData` across the whole route (external-review
   finding). The declared payload is now contravariant (`never`), which stays
   call-compatible with any input while admitting every narrower handler.
- (external-review
+- **`useActionState(name)` → `{ run, isPending, data, error }`** (external-review
   finding: the bare `useAction` throws and returns raw data, so projects mixing
   the two Clear routers juggle `try/catch` and `result.error`). The stateful
   variant captures the outcome — `run(input)` resolves to `{ data, error }`

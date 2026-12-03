@@ -129,3 +129,22 @@ Data is committed together with its status: during `pending` the snapshot may
 still hold the previous variant's data (with `keepPreviousData` the mismatch is
 intentional). Do not assume `data` belongs to the current URL unless `status`
 is `active`/`optimistic`.
+
+## Guardrails
+
+- **Regenerate after renaming or moving route files.** The generator only
+  re-runs on dev/build start and file add/remove — a rename may leave the old
+  id in `routeTree.gen.ts`. After a rename: regenerate, confirm the new id is
+  present, then typecheck.
+- **Layout rendered but child missing → missing `<Outlet />`.** A section
+  `route.tsx` must render `<Outlet />` where children appear, or omit
+  `component` for the implicit one. Dev builds warn
+  `Route "x" does not render <Outlet />`.
+- **Catch-all at the root.** `$.tsx` belongs at the routes root so 404 renders
+  under the root layout (with the app shell), not inside an arbitrary section.
+- **Redirect only in `beforeLoad`, only with `redirect()`.** `navigate()` or
+  `location.href` as a redirect replacement breaks the SPA transition and
+  back/forward tests; a rejected guard error lands in `beforeLoadError`.
+- **Never test invalidation or caching via full page reloads.** A reload
+  discards the in-memory cache and proves nothing — navigate client-side and
+  stay within `staleTime`, or the test passes because the cache expired.
