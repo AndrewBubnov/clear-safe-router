@@ -2,7 +2,24 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## 1.2.0
+## 1.3.0
+
+### Added
+
+- **Typed actions: `Route.useAction(name)` and `Route.useActionState(name)`**
+  (external-review finding ×3: "actions are the weakest area — the payload is
+  `Record<string, unknown>` and the name is unchecked"). The action name, its
+  payload and the result type are all typed from the route's own `actions`
+  declaration — no annotations, no generator changes (the registry already
+  carries the route's literal). Unknown names, wrong payload shapes and
+  actions on routes without them are compile errors; `useActionState.run`
+  never throws and its `data` is the action's real return type. The global
+  `useAction`/`useActionState` stay name-agnostic (no route identity) — the
+  typed entry points are the route object and `getRoute(id)`, mirroring the
+  `useSearch` split. New core exports: `ActionNames`, `ActionPayload`,
+  `ActionData` (plus internal `ActionsOf`, `ActionHandler`).
+- Design notes: `.research/typed-actions-design.md` (spike conclusion: no
+  AST extraction needed — `typeof Route` in the registry carries everything).
 
 ### Changed
 
@@ -33,7 +50,6 @@ All notable changes to `clear-safe-router` are documented here.
   `act(...)` guidance for async navigation in React tests (external-review
   finding; `resetRouterState` stays a `clear-safe-router/core` export — this
   package's own convention).
-
 
 ### Added
 

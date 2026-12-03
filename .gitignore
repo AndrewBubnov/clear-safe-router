@@ -15,7 +15,7 @@ dist-ssr
 test-results
 playwright-report
 coverage
-types
+/types
 *.tsbuildinfo
 
 # Editor directories and files

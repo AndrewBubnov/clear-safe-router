@@ -774,6 +774,25 @@ const add = useAction('add');
 await add({ text: 'Hello' });
 ```
 
+The global hook is name-agnostic. **On the route object the same methods are
+fully typed** — the action name, its payload and the result type all come from
+the route's own `actions` declaration, no annotations needed:
+
+```tsx
+// inside the route's component (or anywhere, via getRoute):
+const add = Route.useAction('add');
+await add({ text: 'Hello' }); // payload typed: { text: string }
+
+const { run, isPending, data, error } = getRoute('/notes').useActionState('add');
+await run({ text: 'Hello' }); // data: { id: string } — the action's return type
+// @ts-expect-error unknown names and wrong payloads are compile errors
+Route.useAction('deleto');
+```
+
+Actions resolve against the **leaf** route (the one that matched the URL) —
+declare them on the route whose component calls them, the same rule the
+loader already follows.
+
 ### `useActionState()`
 
 The stateful `useAction`: same lookup and automatic invalidation, but the

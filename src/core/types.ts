@@ -152,6 +152,38 @@ export type InvalidateOptions = { withChildren?: boolean; force?: boolean; stale
 /** Anything `invalidate` accepts: current route (undefined), path(s), or a typed target. */
 export type InvalidateTarget = string | string[] | { to: RouteId; params?: Record<string, string> };
 
+/** The actions record a route declares (absent actions → never). */
+type ActionsOf<Id> = Id extends keyof TypedRouterRouteMap
+  ? TypedRouterRouteMap[Id & keyof TypedRouterRouteMap]['options'] extends { actions: (...args: never[]) => infer A }
+    ? A
+    : never
+  : never;
+
+/** Valid action names for a route: the keys of its declared actions record. */
+export type ActionNames<Id> = ActionsOf<Id> extends never ? never : keyof ActionsOf<Id> & string;
+
+/** The one handler for a validated (route, name) pair — indexing a conditional
+ * type directly breaks TS's function-shape proof, so go through a handler
+ * alias that narrows the record first. */
+type ActionHandler<Id, Name> = ActionsOf<Id> extends Record<string, unknown>
+  ? Name extends keyof ActionsOf<Id>
+    ? ActionsOf<Id>[Name]
+    : never
+  : never;
+
+/** The handler's payload: its first parameter; a no-parameter action takes no
+ * input (`undefined`). */
+export type ActionPayload<Id, Name extends ActionNames<Id>> =
+  ActionHandler<Id, Name> extends (...args: infer P) => unknown
+    ? P['length'] extends 0
+      ? undefined
+      : P[0]
+    : never;
+
+/** What a successful action run resolves to. */
+export type ActionData<Id, Name extends ActionNames<Id>> =
+  ActionHandler<Id, Name> extends (...args: never[]) => infer R ? Awaited<R> : never;
+
 export type DefaultPrefetch = 'hover' | 'render' | 'viewport' | 'none' | 'auto';
 export type NavigateOptions = { search?: string | Record<string, string | number | boolean | null | undefined>; state?: unknown; replace?: boolean };
 

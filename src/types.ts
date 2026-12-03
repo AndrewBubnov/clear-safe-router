@@ -21,6 +21,9 @@ import {
   type InvalidateOptions,
   type InvalidateResult,
   type InvalidateTarget,
+  type ActionNames,
+  type ActionPayload,
+  type ActionData,
   type TypedRouterRouteMap,
 } from './core/types';
 import { LAZY_MARKER } from './core/constants';
@@ -95,6 +98,19 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   /** Revalidates this route's cached data — the same `invalidate` the global
    * hook returns, bound to nothing (target is yours to choose). */
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
+  /** Runs this route's action by name — the name and the payload are typed
+   * from the route's own `actions` declaration. Throws on failure; for a
+   * stateful variant use `useActionState`. */
+  useAction<Name extends ActionNames<Id>>(name: Name): (input: ActionPayload<Id, Name>) => Promise<ActionData<Id, Name>>;
+  /** The stateful typed action: `run` never throws (the outcome lands in
+   * `data`/`error`), `isPending` mirrors the in-flight attempt. Same contract
+   * as the global `useActionState`, typed by this route's declaration. */
+  useActionState<Name extends ActionNames<Id>>(name: Name): {
+    run(input: ActionPayload<Id, Name>): Promise<{ data: ActionData<Id, Name>; error: Error | null }>;
+    isPending: boolean;
+    data: ActionData<Id, Name> | undefined;
+    error: Error | null;
+  };
   useLoaderData<T = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
@@ -105,6 +121,17 @@ export type RouteApi<Id extends RouteId = RouteId> = {
   useSearch(): SearchForId<Id>;
   setSearch(input: SearchInputForId<Id>): void;
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
+  /** Runs the route's action by name — typed from the registry. Throws on
+   * failure; for a stateful variant use `useActionState`. */
+  useAction<Name extends ActionNames<Id>>(name: Name): (input: ActionPayload<Id, Name>) => Promise<ActionData<Id, Name>>;
+  /** The stateful typed action: `run` never throws, `isPending` mirrors the
+   * in-flight attempt — typed by this route's `actions` declaration. */
+  useActionState<Name extends ActionNames<Id>>(name: Name): {
+    run(input: ActionPayload<Id, Name>): Promise<{ data: ActionData<Id, Name>; error: Error | null }>;
+    isPending: boolean;
+    data: ActionData<Id, Name> | undefined;
+    error: Error | null;
+  };
   useLoaderData<T = LoaderDataFor<Id>>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
