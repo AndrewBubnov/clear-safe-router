@@ -149,8 +149,12 @@ export type CacheSnapshotEntry = {
 export type CacheSnapshot = CacheSnapshotEntry[];
 export type InvalidateResult = { path: string; data: unknown; error: Error | null };
 export type InvalidateOptions = { withChildren?: boolean; force?: boolean; staleOnly?: boolean };
-/** Anything `invalidate` accepts: current route (undefined), path(s), or a typed target. */
-export type InvalidateTarget = string | string[] | { to: RouteId; params?: Record<string, string> };
+/** Anything `invalidate` accepts: current route (undefined), path(s), typed
+ * targets — singly or mixed in an array. */
+export type InvalidateTarget =
+  | string
+  | Array<string | { to: RouteId; params?: Record<string, string> }>
+  | { to: RouteId; params?: Record<string, string> };
 
 /** The actions record a route declares (absent actions → never). */
 type ActionsOf<Id> = Id extends keyof TypedRouterRouteMap

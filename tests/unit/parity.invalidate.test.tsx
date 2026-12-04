@@ -446,5 +446,23 @@ describe('invalidate parity (original invalidate.test.ts)', () => {
     expect(childLoader.mock.calls[0]?.[0]).toMatchObject({ params: { nestId: 'abc' } });
     expect(result.map(entry => entry.path).sort()).toEqual(['/nest', '/nest/abc']);
   });
+
+  it('accepts typed { to, params } targets mixed with strings in one array', async () => {
+    const usersLoader = vi.fn().mockResolvedValueOnce('old users').mockResolvedValue('fresh users');
+    const itemLoader = vi.fn(async ({ params }: any) => `item:${params.id}`).mockImplementationOnce(async ({ params }: any) => `old:${params.id}`);
+    const tree = root([
+      home(),
+      node('/users', '/users', { loader: usersLoader, staleTime: Infinity, component: () => <p>Users</p> }),
+      node('/users/$id', '/users/:id', { loader: itemLoader, staleTime: Infinity, component: () => <p>Item</p> }),
+    ]);
+    renderAt('/users', tree);
+    await screen.findByText('Users');
+    await act(async () => { await routerRuntime.navigate('/users/7'); });
+    await screen.findByText('Item');
+    const result = await runInvalidate(['/users', { to: '/users/$id', params: { id: '7' } } as never]);
+    expect(usersLoader).toHaveBeenCalledTimes(2);
+    expect(itemLoader).toHaveBeenCalledTimes(2);
+    expect(result.map(entry => entry.path).sort()).toEqual(['/users', '/users/7']);
+  });
 });
 

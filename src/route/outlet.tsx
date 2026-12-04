@@ -4,9 +4,10 @@ import { dataStore } from '../core/state';
 import { routeKey } from '../core/state';
 import { snapshot } from '../core/state';
 import { LAZY_MARKER } from '../core/constants';
+import { isLazyResolved, onLazyResolved, resolveComponent } from './lazy';
+import type { LazyComponent } from '../types';
 import { routerConfig } from '../core/config';
 import { DefaultsContext, MatchIndex } from './context';
-import { resolveComponent } from './lazy';
 import type { RouterSnapshot } from '../core/types';
 
 /** Route ids whose RouteOutlet is currently mounted — the hidden-children dev
@@ -14,12 +15,21 @@ import type { RouterSnapshot } from '../core/types';
 export const mountedOutlets = new Set<string>();
 const warnedHiddenChildren = new Set<string>();
 
+// When a lazy chunk resolves, its parent gets its first real chance to mount
+// and register an Outlet — re-run the verdict (dev-only config) with a grace
+// period so the reveal commit has happened. reportHiddenChildren re-verifies
+// snapshot identity, so a navigation that moved on in between is discarded.
+onLazyResolved(() => {
+  setTimeout(() => reportHiddenChildren(snapshot()), 50);
+});
+
 /** Dev check for a matched parent whose component never rendered `<Outlet />`:
  * everything below it silently disappears. Runs one macrotask after the
  * snapshot settles (child effects have registered by then), warns once per
- * child route id. Known-benign cases are skipped: a parent in the error map
- * legitimately replaces its subtree, and a lazy parent may still be resolving
- * its chunk while its fallback is on screen. */
+ * child route id, and re-runs whenever a lazy chunk resolves (a lazy parent
+ * is skipped while its chunk is still loading — the resolution trigger covers
+ * it once the component has actually mounted). Known-benign cases are
+ * skipped: a parent in the error map legitimately replaces its subtree. */
 export const reportHiddenChildren = (state: RouterSnapshot) => {
   if (!routerConfig.warnOnHiddenChildren) return;
   if (state.status !== 'active' || state.matches.length < 2) return;
@@ -45,10 +55,15 @@ export const reportHiddenChildren = (state: RouterSnapshot) => {
       if (mountedOutlets.has(match.route.id)) continue;
       if (state.errors.has(parent.route.id)) continue;
       const parentComponent: unknown = parent.route.options.component;
+      // A lazy parent whose chunk is still loading gets a pass: its fallback
+      // is on screen and it has not had the chance to render an Outlet yet.
+      // Once the chunk resolves, the re-check registered below runs the
+      // verdict again — so a lazy parent without <Outlet /> is not silent.
       if (
         parentComponent &&
         typeof parentComponent === 'object' &&
-        LAZY_MARKER in (parentComponent as object)
+        LAZY_MARKER in (parentComponent as object) &&
+        !isLazyResolved(parentComponent as LazyComponent)
       )
         continue;
       if (warnedHiddenChildren.has(match.route.id)) continue;
@@ -116,8 +131,11 @@ export const RouteOutlet = ({ index }: { index: number }) => {
     <MatchIndex.Provider value={index}>
       <ScrollRestore route={route} restoreKey={dataKey} />
       {/* The layout renders inside the depth provider so hooks declared on it
-          (e.g. `useParams` in a shared layout) resolve to THIS route's level. */}
-      {Layout ? <Layout>{content}</Layout> : content}
+          (e.g. `useParams` in a shared layout) resolve to THIS route's level.
+          While the route's loader is pending the layout is skipped along with
+          the content: layouts routinely read the route's own loader data
+          (unguarded), so mounting them before the data commits crashes. */}
+      {pending ? pendingNode : Layout ? <Layout>{content}</Layout> : content}
     </MatchIndex.Provider>
   );
   return body;

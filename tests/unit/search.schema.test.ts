@@ -222,7 +222,7 @@ describe('validateSearch (headless core)', () => {
     const tree = [node('list', '/tasks', { validateSearch: filtersSchema, loader: () => 'data' })];
     setRouterConfig(node('__root__', '/', {}, tree));
     await navigate({ toRaw: '/tasks?q=x' });
-    const results = await invalidate({ to: 'list' });
+    const results = await invalidate({ to: 'list' } as never);
     expect(results.every((entry) => entry.error === null)).toBe(true);
     expect(snapshot().errors.size).toBe(0);
   });

@@ -118,8 +118,10 @@ The whole surface, one line each — details live in the references (load by
   `pathname + search`. Never bypass it by writing to the store or calling
   `history.*` directly.
 - **Render during loading is a three-slot pipeline** (route-level opt-ins, see
-  below): `optimistic` → `keepPreviousData` → `pendingFallback`. Errors always
-  replace content with `errorFallback`.
+  below): `optimistic` → `keepPreviousData` → `pendingFallback`. The gate covers
+  the whole route level: while the route's loader runs, its layout is not
+  mounted either, so a layout sees its own loader data only after it commits.
+  Errors always replace content with `errorFallback`.
 - **Routes without a `loader` never have loader data.** Do not read `data` on a
   loader-less route.
 - **Aborts are automatic.** Each navigation has one signal, passed to the
@@ -143,10 +145,12 @@ router-comparison build:
 | A manual `invalidate([...])` triggers a duplicate fetch | The route whose action ran is invalidated automatically; list only OTHER affected routes |
 | A cache/invalidation test "passes" | Full page reloads reset the in-memory cache — test invalidation with SPA navigation, inside `staleTime` |
 | Garbage query values (`?status=garbage`) reached the data | Parse and normalize in the schema/parse step; never trust the raw string beyond the parse |
-| `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section; both spellings match `invalidate()` targets |
+| `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section. Typed calls must use the literal id (`getRoute('/tasks/')`); at runtime both spellings resolve (canonicalized like `invalidate()` targets) |
 | Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |
 | "Late" answers overwrite fresh ones on fast navigation | Pass the loader's `signal` into `fetch` and abort on it |
 | Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |
+| Unit tests leak router state into each other (a later test fails only after an earlier one ran) | The router is a process-global singleton — import `resetRouterState` from `clear-safe-router/core` and call it in `beforeEach`; it clears cache/errors/scroll but not the URL or `routerConfig`, so set `window.history` yourself and restore config you changed |
+| A section layout crashes on `data.name` right after navigation | A route level (its layout included) renders only after THAT route's loader data commits; a layout reading a DIFFERENT route's data (e.g. a parent reading its child's) may still see `undefined` — read the route's own data there, or guard cross-route reads |
 | README/docs disagree with observed behavior | Trust the installed source (`dist/*.d.ts`, network log) over documentation; this repo's README documents current behavior — older installed versions differ |
 
 ## Load by task
@@ -156,6 +160,8 @@ router-comparison build:
 - Caching, `staleTime`/`gcTime`, loading UX (`optimistic`, `keepPreviousData`,
   `pendingFallback`, retry, polling, external cache) →
   [routes and loaders](references/routes-and-loaders.md)
+- Optimistic writes against an external cache, rollback, mutation guardrails →
+  [optimistic mutations](references/optimistic-mutations.md)
 - URL query state, filters/sort/pagination tables, multi-value params →
   [search params as state](references/search-params-state.md)
 - Navigation, blockers, invalidation, prefetch, actions, scroll →

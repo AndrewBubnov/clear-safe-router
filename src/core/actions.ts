@@ -2,6 +2,7 @@ import type {
   RouterLocation,
   InvalidateOptions,
   InvalidateResult,
+  InvalidateTarget,
   RouterRuntime,
   RouteNode,
   WritableSearch,
@@ -72,6 +73,20 @@ const findRouteNode = (
 // and the defaults don't change while the schema object is alive. WeakMap —
 // no leak when a schema definition is replaced.
 const schemaDefaults = new WeakMap<object, Record<string, unknown>>();
+/** Resolves a route id to the id actually registered in the tree, trying the
+ * exact spelling first and then the trailing-slash variant. Index routes are
+ * generated with a trailing-slash id (`/tasks/`), while callers naturally
+ * write `getRoute('/tasks')` — same canonicalization rule `invalidate()`
+ * already applies to path targets. */
+export const resolveRouteId = (id: string): string | undefined => {
+  if (findRouteNode(routesRef.current, id)) return id;
+  const slashed = id.endsWith("/") ? id : `${id}/`;
+  if (slashed !== id && findRouteNode(routesRef.current, slashed)) return slashed;
+  const bare = id !== "/" && id.endsWith("/") ? id.replace(/\/+$/, "") || "/" : undefined;
+  if (bare && findRouteNode(routesRef.current, bare)) return bare;
+  return undefined;
+};
+
 const defaultsFor = (schema: { parse(raw: never): unknown }): Record<string, unknown> => {
   let defaults = schemaDefaults.get(schema);
   if (!defaults) {
@@ -91,7 +106,7 @@ export const serializeRouteSearch = (
   id: string,
   search: unknown,
 ): string | null => {
-  const schema = findRouteNode(routesRef.current, id)?.options
+  const schema = findRouteNode(routesRef.current, resolveRouteId(id) ?? id)?.options
     .validateSearch;
   if (!schema) return null;
   const defaults = defaultsFor(schema as { parse(raw: never): unknown });
@@ -155,7 +170,7 @@ const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
   run.then(release, release);
 };
 export const invalidate = async (
-  target?: string | string[] | { to: string; params?: Record<string, string> },
+  target?: InvalidateTarget,
   options?: InvalidateOptions,
 ): Promise<InvalidateResult[]> => {
   if (Array.isArray(target)) {
@@ -525,7 +540,10 @@ export const updateRouteSearch = (
   id: string,
   partial: Record<string, unknown>,
 ) => {
-  const match = snapshot().matches.find((entry) => entry.route.id === id);
+  const resolved = resolveRouteId(id);
+  const match = resolved
+    ? snapshot().matches.find((entry) => entry.route.id === resolved)
+    : undefined;
   if (!match)
     throw new Error(
       `[clear-safe-router] setSearch("${id}"): route is not in the active chain`,

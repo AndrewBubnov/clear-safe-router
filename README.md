@@ -308,7 +308,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void | Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
 | `actions` | `(args) => Record<string, (data) => unknown \| Promise<unknown>>` | Route mutations — see [Route Actions](#route-actions) |
-| `pendingFallback` | `ReactNode` | Shown while this route's loader (or first data load) is pending |
+| `pendingFallback` | `ReactNode` | Shown while this route's loader (or first data load) is pending. The gate covers the whole route level: the route's `layout` is not mounted either while its loader data is pending, so a layout reading its own `useLoaderData()` only ever renders with the data in hand — no guard needed. Reading a DIFFERENT route's data (a parent layout reading its child's) can still be `undefined` while that route loads |
 | `errorFallback` | `ComponentType<{ error }>` \| `LazyComponent` | Error view for this route's loader/`beforeLoad` errors |
 | `staleTime` | `number` | ms before cached data is stale. `Infinity` keeps it fresh until invalidated, evicted or garbage-collected |
 | `gcTime` | `number` | ms an unused cache entry survives after navigating away before being garbage-collected |
@@ -1002,6 +1002,7 @@ const invalidate = useInvalidate();
 await invalidate();                    // current route
 await invalidate('/posts');            // concrete path
 await invalidate(['/posts', '/profile']); // several
+await invalidate(['/posts', { to: '/post/$id', params: { id: '17' } }]); // paths + typed targets in one array
 await invalidate('/post/$id');         // pattern — every cached match: /post/1, /post/17, ...
 await invalidate('/posts', { withChildren: true }); // + cached child URLs
 await invalidate('/notes', { staleOnly: true });    // only already-stale entries
@@ -1036,6 +1037,8 @@ resetting its state between tests:
 
 ```ts
 import { resetRouterState, setRouterConfig } from 'clear-safe-router/core';
+// resetRouterState is also exported from the package root;
+// setRouterConfig (registration without rendering) stays core-only.
 
 afterEach(() => resetRouterState());
 
@@ -1057,6 +1060,13 @@ Async navigation inside React tests (`navigate`, `invalidate`) triggers
 React's `act(...)` advisory — wrap the call in `await act(async () => { ... })`
 the same way you would any async state update; the router cannot do this for
 you from library code.
+
+**A fresh mount with the cache kept alive** (e.g. testing remount behavior, a
+portal, or a Suspense re-suspension) is the default: `cleanup()` + a new
+`render(<Router ... />)` without calling `resetRouterState()` — the process
+global cache, context and blocker state survive across mounts by design, which
+is exactly what a remount sees in a real app. Call `resetRouterState()` only
+when a test needs a genuinely cold router.
 
 For tests that install a memory environment instead of a DOM, see the
 `RouterEnv` section above — the core compiles and runs without a browser.

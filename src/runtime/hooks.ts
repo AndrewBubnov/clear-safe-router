@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { RouterSnapshot } from '../types';
 import { blockerStateStore, blockedTargetStore, cacheSnapshotStore, contextStore, dataStore, loaderErrors, beforeLoadErrors, routeKey, snapshot, subscribe } from '../core/state';
+import { resolveRouteId } from '../core/actions';
 import { rawSearchParams } from '../core/match';
 
 // One memo slot per schema object (stable while the route definition is
@@ -16,7 +17,10 @@ export const useRouterSnapshot = (): RouterSnapshot => useSyncExternalStore(subs
 
 export const useRouteData = (id: string) => {
   const state = useRouterSnapshot();
-  const match = state.matches.find(item => item.route.id === id);
+  // Accept the bare spelling of a trailing-slash index id (`/tasks` for
+  // `/tasks/`) — the tree lookup canonicalizes before the match search.
+  const resolvedId = resolveRouteId(id) ?? id;
+  const match = state.matches.find(item => item.route.id === resolvedId);
   const key = match ? routeKey(match.route, state.location) : '';
   // Selector subscription: re-renders only when THIS route's data value changes,
   // so polling ticks on other routes/keys stay invisible here.

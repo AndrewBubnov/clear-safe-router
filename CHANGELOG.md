@@ -2,6 +2,59 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.3
+
+### Fixed
+
+- A section `layout` no longer renders before its own loader data commits
+  (the B3 report). The pending gate held back only the route's content, so a
+  layout reading its own `useLoaderData()` unguarded (`data.name` on first
+  paint) crashed while the section loader was in flight. The gate now covers
+  the whole route level: while pending, the route's `pendingFallback` stands
+  in for the layout too; the layout mounts together with the content, already
+  holding the data. Cross-route reads (a parent layout reading its child's
+  data) can still be `undefined` mid-load — guard those.
+- The hidden-children dev warning now fires for **lazy** parents without
+  `<Outlet />` (the B4 hole). The check skipped a lazy parent while its chunk
+  was loading and never re-ran, so a loaded chunk with no Outlet stayed
+  silent forever. The chunk resolution now triggers a re-check (still
+  dev-only, still once per child id); a lazy parent that renders
+  `<Outlet />` stays quiet.
+- `getRoute('/tasks')`, `useLoaderData`, `useRouteStatus` and `setSearch`
+  accept the bare spelling of a trailing-slash index id at runtime (the B5
+  report): index routes are generated with ids like `/tasks/`, and the
+  id lookups were exact-match only. A `resolveRouteId` canonicalization (the
+  same rule `invalidate()` applies to path targets) now runs before the
+  active-chain lookup. Public types keep the literal ids — typed calls
+  should still write `getRoute('/tasks/')`.
+
+### Added
+
+- `invalidate([...])` accepts typed `{ to, params }` targets mixed with
+  strings in one array (`InvalidateTarget` widened; the runtime already
+  recursed per entry, so coalescing across the mixed array works unchanged).
+- `resetRouterState` is exported from the package root (`clear-safe-router`),
+  not only from `clear-safe-router/core` — the testing-reset import was the
+  documented pattern yet easy to miss; both paths resolve to the same
+  function.
+
+### Documentation
+
+- New skill reference `optimistic-mutations.md`: the two-worlds split
+  (external cache owns facts, router owns the navigation state machine), the
+  `externalCache` section flag, the five-step optimistic recipe with rollback
+  by key, and the mutation guardrails — consolidated in one place (the
+  review note that had to be "assembled piece by piece" before).
+- Skill guardrails: two new rows — leaking router state between unit tests
+  (`resetRouterState` from `clear-safe-router/core` in `beforeEach`), and a
+  section layout crashing on `data.name` (which data is guaranteed when).
+  The trailing-slash id row now states that typed calls need the literal
+  `/tasks/` while runtime accepts both spellings.
+- README: the `pendingFallback` route option documents the layout gating;
+  the Testing section documents a fresh mount with the cache kept alive
+  (`cleanup()` + re-render, no reset) versus a genuinely cold router;
+  the `invalidate()` examples show a mixed array.
+
 ## 1.3.2
 
 ### Documentation

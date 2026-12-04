@@ -53,6 +53,41 @@ post-mutation refreshes. The split to remember: the route whose action ran is
 invalidated automatically — related routes are manual. `useSubmitAction` adds
 dependent invalidations automatically.
 
+### Recipe: after a mutation, refresh every affected screen
+
+One mutation usually makes several screens stale: the list, the detail, any
+counters/badges derived from the same data. The cache is keyed by
+**route + search**, not by entity, so "facts live on this URL" — and each
+affected route is invalidated by its own URL. One place, whole procedure:
+
+```tsx
+import { invalidate } from 'clear-safe-router/core';
+
+// routes/projects/$projectId.tsx — the rename action
+actions: ({ params }) => ({
+  rename: async (name: string) => {
+    await api.renameProject(params.projectId, name);   // 1. the mutation itself
+    await invalidate(['/projects']);                    // 2. list screen
+    await invalidate(`/projects/${params.projectId}`);  // 3. detail screen — auto anyway: the action's OWN route
+    await invalidate('/dashboard');                     // 4. anywhere aggregates are shown
+  },
+}),
+```
+
+Rules that keep this from sprawling:
+
+- **The action's own route is invalidated automatically** (step 3 is a no-op
+  here, listed for completeness) — list only the OTHER routes.
+- **List routes, not entities.** `/projects/:id` as a pattern invalidates
+  every detail you have cached; `/projects` only the list at its current
+  search. A screen whose search changed shows different data by design —
+  it does not share the cache entry, so it does not need invalidating.
+- **Chain them in one handler** — coalesced into one loader run per cache key,
+  so N screens cost one fetch each, not one fetch per `invalidate` call.
+- **Verify by navigation, not by trust**: after the action, SPA-navigate to
+  each linked screen and confirm its loader re-ran — that is the whole
+  regression suite for this recipe.
+
 ## Prefetch
 
 Router prop `defaultPrefetch: 'hover' | 'viewport' | 'none'` (device-aware

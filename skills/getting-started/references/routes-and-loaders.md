@@ -57,6 +57,14 @@ const SectionLayout = () => (
 );
 ```
 
+**Data timing.** While a route's loader runs, the pending gate holds back the
+whole route level — its `pendingFallback` stands in for the component **and**
+the layout. A layout that reads its own route's data (`Route.useLoaderData()`)
+therefore only ever mounts with the data in hand; no manual guard is needed.
+Cross-route reads are different: a layout reading ANOTHER route's data (a
+parent layout reading its child's, say) can see `undefined` while that route
+is still loading — guard those reads or key them off `useRouteStatus()`.
+
 ## Loader args
 
 ```ts

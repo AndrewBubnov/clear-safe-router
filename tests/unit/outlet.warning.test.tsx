@@ -4,6 +4,7 @@ import type { FileRouteOptions, RouteNode } from '../../src/types';
 import { Outlet, Router } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 import { routerConfig } from '../../src/core/config';
+import { LAZY_MARKER } from '../../src/core/constants';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
   id,
@@ -77,6 +78,51 @@ describe('hidden children dev warning', () => {
     ]);
     renderAt('/section/items', tree);
     await settle();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns for a lazy parent without <Outlet /> once its chunk resolves', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    routerConfig.warnOnHiddenChildren = true;
+    // Lazy definition WITHOUT <Outlet />: the fallback shows while the chunk
+    // loads; once it resolves, the section mounts and hides its child.
+    const lazySection = {
+      [LAZY_MARKER]: true as const,
+      importFn: async () => ({ default: () => <p>Lazy section (no outlet here)</p> }),
+    };
+    const tree = root([
+      node('lz-section', '/lz', {
+        component: lazySection,
+      }, [
+        node('lz-items', '/lz/items', { component: () => <p>Items</p> }),
+      ]),
+    ]);
+    renderAt('/lz/items', tree);
+    await screen.findByText('Lazy section (no outlet here)');
+    // The verdict re-runs after the chunk resolves (deferred + grace period).
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('"lz-section"');
+    expect(warn.mock.calls[0]?.[0]).toContain('"lz-items"');
+  });
+
+  it('stays quiet for a lazy parent whose chunk resolves WITH <Outlet />', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    routerConfig.warnOnHiddenChildren = true;
+    const lazySection = {
+      [LAZY_MARKER]: true as const,
+      importFn: async () => ({ default: () => <div><p>Lazy section</p><Outlet /></div> }),
+    };
+    const tree = root([
+      node('lz2-section', '/lz2', {
+        component: lazySection,
+      }, [
+        node('lz2-items', '/lz2/items', { component: () => <p>Items</p> }),
+      ]),
+    ]);
+    renderAt('/lz2/items', tree);
+    await screen.findByText('Items');
+    await new Promise((resolve) => setTimeout(resolve, 120));
     expect(warn).not.toHaveBeenCalled();
   });
 });
