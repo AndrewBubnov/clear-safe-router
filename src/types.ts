@@ -115,6 +115,19 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   useLoaderData<T = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
+  /** The imperative, NON-hook read of this route's current state — safe in
+   * event handlers and any code outside React render (the `use*` methods
+   * above are real hooks and crash there). `undefined` when the route is
+   * not in the active chain. */
+  read(): {
+    params: ParamsFor<Id>;
+    search: SearchFor<Options>;
+    data: Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown;
+    status: RouteStatus;
+    error: Error | undefined;
+    loaderError: Error | null;
+    beforeLoadError: Error | null;
+  } | undefined;
 };
 export type RouteApi<Id extends RouteId = RouteId> = {
   id: Id;
@@ -136,16 +149,41 @@ export type RouteApi<Id extends RouteId = RouteId> = {
   useLoaderData<T = LoaderDataFor<Id>>(): T;
   useRouteStatus(): RouteStatus;
   useErrors(): { loaderError: Error | null; beforeLoadError: Error | null };
+  /** The imperative, NON-hook read of this route's current state — safe in
+   * event handlers, callbacks and any code outside React render (the `use*`
+   * methods above are real hooks and crash there). `undefined` when the
+   * route is not in the active chain. */
+  read(): {
+    params: ParamsFor<Id>;
+    search: SearchForId<Id>;
+    data: LoaderDataFor<Id>;
+    status: RouteStatus;
+    error: Error | undefined;
+    loaderError: Error | null;
+    beforeLoadError: Error | null;
+  } | undefined;
 };
 // The tree constraint is permissive on purpose: a concrete definition's
 // `useSearch` is as typed as its schema, so the structural node type only
 // promises "something readable/writable", not the exact shape.
-export type RouteNode = Omit<FileRouteDefinition, 'options' | 'useSearch' | 'setSearch'> & {
+export type RouteNode = Omit<FileRouteDefinition, 'options' | 'useSearch' | 'setSearch' | 'read'> & {
   options: FileRouteOptions<any>;
   path: string;
   children: RouteNode[];
   useSearch(): unknown;
   setSearch(input: Record<string, unknown>): void;
+  /** Permissive read: concrete nodes return schema-typed search/data, the
+   * structural node type only promises the shape (same policy as the
+   * permissive `useSearch` above). */
+  read(): {
+    params: Record<string, string>;
+    search: unknown;
+    data: unknown;
+    status: RouteStatus;
+    error: Error | undefined;
+    loaderError: Error | null;
+    beforeLoadError: Error | null;
+  } | undefined;
 };
 /** Adapter-instantiated snapshots: matches carry the full route object with
  * view fields and hook methods, so components read them without casts. */

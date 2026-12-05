@@ -24,6 +24,7 @@ import { emit as emitSnapshot, syncCacheSnapshot } from "../core/cache";
 import { resolveTarget } from "../core/match";
 import { configureRouter, routerConfig } from "../core/config";
 import {
+  readRouteData,
   useRouteData,
   useRouterSnapshot,
   useRouterContext,
@@ -113,6 +114,7 @@ export {
   prefetch,
 };
 export {
+  readRouteData,
   useRouteData,
   useRouterSnapshot,
   useRouterContext,

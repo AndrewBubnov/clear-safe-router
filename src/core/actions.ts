@@ -136,7 +136,16 @@ export const navigate = async (
   const next =
     typeof target === "string"
       ? splitLocation(target)
-      : resolveTarget(
+      : "pathname" in target && typeof target.pathname === "string"
+        ? // A raw, already-resolved location (`location.prevLocation`, a
+          // committed snapshot location): no interpolation, just normalize.
+          (() => {
+            const rawSearch = target.search ?? "";
+            const normalized = rawSearch && !rawSearch.startsWith("?") ? `?${rawSearch}` : rawSearch;
+            const split = splitLocation(`${target.pathname}${normalized}`);
+            return { pathname: split.pathname, search: split.search, state: target.state };
+          })()
+        : resolveTarget(
           "to" in target &&
           typeof target.to === "string" &&
           typeof target.search === "object" &&

@@ -131,6 +131,11 @@ Resolution order for the generator: `CLEAR_ROUTER_ROOT` (what the Vite plugin
 sets) beats the process cwd. `CLEAR_ROUTER_ROUTES` / `CLEAR_ROUTER_OUTPUT`
 work the same way as the flags.
 
+Until the tree is generated, the whole typed surface is closed **by design**:
+`TypedRouterRouteMap` is empty, so `RouteId` is `never` and even
+`createFileRoute` fails to typecheck. That is not a broken environment — run
+the generator (or start the dev server) and the types appear.
+
 ### 2. Create the root route
 
 ```tsx
@@ -304,7 +309,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically. **With a `component`, rendering `<Outlet />` is on you** — children don't render without it (a dev warning fires) |
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
 | `validateSearch` | `{ parse(raw: Record<string, string \| string\[\]>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined \| (string \| number)\[\]> }` | Typed search contract (repeated keys arrive as arrays, arrays serialize back) — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
-| `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders |
+| `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders. Note: repeated query keys collapse to their last value in `search` — if a key can repeat, read it in `validateSearch.parse` (it receives arrays) |
 | `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void \| Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
 | `actions` | `(args) => Record<string, (data) => unknown \| Promise<unknown>>` | Route mutations — see [Route Actions](#route-actions) |
@@ -326,7 +331,8 @@ The single export a route file provides. `id` is the file's route ID; the type l
 ```ts
 {
   params: Record<string, string>;     // URL params matched for THIS route
-  search: Record<string, string>;     // URL search parameters
+  search: Record<string, string>;     // URL search parameters — repeated keys COLLAPSE to the last value (`?a=1&a=2` → a:'2');
+                                      // repeated keys matter → declare validateSearch: parse receives arrays for them
   context: Record<string, unknown>;   // router context
   location: RouterLocation;           // { pathname, search, state }
 }
@@ -357,15 +363,43 @@ Route.useRouteStatus();  // 'idle' | 'pending' | 'active' | 'optimistic' | 'erro
 Route.useErrors();       // { loaderError, beforeLoadError } — this route's failures
 ```
 
-For imperative access anywhere (even outside the router), `getRoute` returns the same typed API:
+The same typed API works in **any React render** — anywhere in the tree, even
+outside `<Router>` (the global singleton makes it work):
 
 ```tsx
 import { getRoute } from 'clear-safe-router';
 
 const productRoute = getRoute('/products/$productId');
-productRoute.useParams().productId; // typed: string
+productRoute.useParams().productId; // typed: string — inside a component's render
 productRoute.useLoaderData();       // typed from the route's loader — the generated map carries each route's Route object type
 ```
+
+The `use*` methods are real hooks (store subscriptions) — call them during
+render, never in event handlers or timeouts. For code outside React render,
+`RouteApi.read()` is the imperative counterpart: no subscription, just the
+current snapshot:
+
+```tsx
+// an event handler, an analytics callback, a test — anywhere
+const current = productRoute.read(); // { params, search, data, status, error, loaderError, beforeLoadError }
+current?.params.productId;           // typed — or `undefined` when the route is not in the active chain
+```
+
+### Imperative runtime (`routerRuntime`)
+
+For non-React code — workers, analytics, legacy callbacks, CLI glue — the
+process-global runtime is exported from the package root:
+
+```tsx
+import { routerRuntime } from 'clear-safe-router';
+
+await routerRuntime.navigate('/products/42');            // same as useNavigate()
+await routerRuntime.invalidate();                        // same as useInvalidate()
+await routerRuntime.prefetch('/products/42');            // same as <Link prefetch>
+```
+
+Same signatures as the hooks, no React dependency — the hooks are thin
+delegates to these.
 
 ### Nested routes & layouts
 
@@ -442,6 +476,7 @@ Catch-all routes take their special param:
 |------|------|---------|-------------|
 | `to` | route ID (typed) | required (unless `toRaw`) | Target route ID; must exist in the generated registry |
 | `toRaw` | `string` | required (unless `to`) | Raw URL escape hatch |
+| `pathname` | `string` | required (unless `to`/`toRaw`) | A raw, already-resolved location — the shape of `location.prevLocation` and every committed snapshot location. `search` is a formatted query string (leading `?` optional); no interpolation happens |
 | `params` | `Record<string, string \| number>` | required for `$segments` | Segment values (URL-encoded). Missing params throw at runtime and fail type checking |
 | `search` | `string` — or, for a target with `validateSearch`, a `Partial` of its read type **plus any free-form keys**; without a schema, a permissive record | `undefined` | Query string or object appended to the target — see [Typed search](#typed-search-validatesearch) |
 | `state` | `unknown` | `undefined` | Arbitrary value attached to the history entry |
@@ -943,7 +978,7 @@ const { pathname, search, state } = useLocation();
 
 #### Where you came from
 
-Every location carries `prevLocation` — the pathname and search of the location you navigated away from. It is a flat pointer (`{ pathname, search }`), not a history chain, and is `undefined` until the first navigation completes.
+Every location carries `prevLocation` — the pathname and search of the location you navigated away from. It is a flat pointer (`{ pathname, search }`), not a history chain, and is `undefined` until the first navigation completes. A committed-location shape is a first-class `navigate` target (`{ pathname, search }`, `search` normalizes with or without the leading `?`) — a back link is one call, no string glue.
 
 ```tsx
 const location = useLocation();
@@ -951,7 +986,7 @@ const location = useLocation();
 //   location.prevLocation === { pathname: '/shop', search: '' }
 
 // A contextual back link
-<button onClick={() => routerRuntime.navigate(location.prevLocation ?? { toRaw: '/' })}>
+<button onClick={() => routerRuntime.navigate(location.prevLocation ?? { pathname: '/' })}>
   Back
 </button>
 ```

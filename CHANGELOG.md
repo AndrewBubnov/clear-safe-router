@@ -2,6 +2,37 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.5
+
+### Added
+
+- `RouteApi.read()` / route-object `read()` — the imperative, **non-hook**
+  read of a route's current state (`params`, schema-parsed `search`, `data`,
+  `status`, `error`, `loaderError`, `beforeLoadError`), `undefined` when the
+  route is not in the active chain. The `use*` API methods are real
+  store-subscription hooks — the README previously invited calling them
+  outside React render ("even outside the router"), which crashes; `read()`
+  is the safe counterpart for event handlers, analytics callbacks and tests.
+- `navigate({ pathname, search })` — a raw, already-resolved location as a
+  first-class target: the exact shape of `location.prevLocation` and every
+  committed snapshot location. A contextual back link is now
+  `navigate(location.prevLocation ?? { pathname: '/' })` — previously that
+  example did not compile and required gluing a `toRaw` string by hand.
+  `search` normalizes with or without the leading `?`.
+
+### Documentation
+
+- README: a dedicated **Imperative runtime (`routerRuntime`)** section — the
+  process-global `navigate`/`invalidate`/`prefetch` were exported but
+  undocumented, invisible for non-React code.
+- README: the loader's `search` collapses repeated query keys to their last
+  value while `validateSearch.parse` receives arrays — the warning now sits
+  at the `loader` row and in the loader-args block, not only inside the Typed
+  search section.
+- README: an explicit "no generation — no types, by design" note
+  (`TypedRouterRouteMap` empty → `RouteId` is `never`), so a missing
+  `routeTree.gen.ts` is not mistaken for a broken environment.
+
 ## 1.3.4
 
 ### Fixed

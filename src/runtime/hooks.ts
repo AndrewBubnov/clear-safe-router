@@ -15,6 +15,46 @@ const getSnapshot = () => snapshot();
 // narrows once here and every component reads typed matches without casts.
 export const useRouterSnapshot = (): RouterSnapshot => useSyncExternalStore(subscribe, getSnapshot, getSnapshot) as RouterSnapshot;
 
+/** Imperative counterpart of `useRouteData` — a NON-hook read for code that
+ * runs outside React render (event handlers, analytics callbacks, tests).
+ * The `use*` methods on `RouteApi` are real store-subscription hooks and
+ * crash outside a render; `read()` never subscribes, it takes the current
+ * snapshot. Returns `undefined` when the route is not in the active chain.
+ * Search semantics match the hook: schema-parsed when the route declares
+ * `validateSearch`, the raw string record otherwise. */
+export const readRouteData = (id: string) => {
+  const state = snapshot();
+  // Same canonicalization as the hook: bare `/tasks` resolves `/tasks/`.
+  const resolvedId = resolveRouteId(id) ?? id;
+  const match = state.matches.find(item => item.route.id === resolvedId);
+  if (!match) return undefined;
+  const key = routeKey(match.route, state.location);
+  const raw = rawSearchParams(state.location.search);
+  const schema = match.route.options.validateSearch as
+    | { parse(raw: Record<string, string | string[]>): unknown }
+    | undefined;
+  let search: unknown;
+  if (!schema) {
+    search = raw;
+  } else {
+    // One-shot read: no memoization needed, parse runs per call.
+    try {
+      search = schema.parse(raw);
+    } catch {
+      search = raw;
+    }
+  }
+  return {
+    params: match.params,
+    search,
+    data: dataStore.getState().get(key),
+    status: state.status,
+    error: state.errors.get(id),
+    loaderError: loaderErrors.get(id) ?? null,
+    beforeLoadError: beforeLoadErrors.get(id) ?? null,
+  };
+};
+
 export const useRouteData = (id: string) => {
   const state = useRouterSnapshot();
   // Accept the bare spelling of a trailing-slash index id (`/tasks` for

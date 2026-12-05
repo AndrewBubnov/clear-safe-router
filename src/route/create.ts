@@ -1,5 +1,5 @@
 import type { FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId, SearchFor, SearchForId } from '../types';
-import { invalidate, updateRouteSearch, useRouteData } from '../runtime';
+import { invalidate, readRouteData, updateRouteSearch, useRouteData } from '../runtime';
 import { useAction, useActionState } from '../hooks';
 
 type LoaderData<Options> = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown;
@@ -25,6 +25,9 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
     const { loaderError, beforeLoadError } = useRouteData(id);
     return { loaderError, beforeLoadError };
   },
+  // The imperative non-hook read — the safe counterpart of the use* hooks
+  // for code outside React render. The cast carries the registry types.
+  read: () => readRouteData(id) as ReturnType<FileRouteDefinition<Id, Options>['read']>,
 });
 
 export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
@@ -41,4 +44,7 @@ export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
     const { loaderError, beforeLoadError } = useRouteData(id);
     return { loaderError, beforeLoadError };
   },
+  // The imperative non-hook read — the safe counterpart of the use* hooks
+  // for code outside React render. The cast carries the registry types.
+  read: () => readRouteData(id) as ReturnType<RouteApi<Id>['read']>,
 });

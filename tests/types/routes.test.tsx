@@ -11,6 +11,10 @@ const validRawWithOptions = <Link toRaw="/runtime-generated-path/5" replace sear
 const validNavigate = () => useNavigate()({ to: '/playground/cache/product/$productId', params: { productId: '7' } });
 const validRawNavigate = () => useNavigate()('/runtime/path?x=1');
 const validRawObjectNavigate = () => useNavigate()({ toRaw: '/runtime/path', replace: true });
+const validLocationNavigate = () => useNavigate()({ pathname: '/runtime/path', search: '?x=1' });
+// The imperative non-hook read — callable anywhere, no hook contract.
+const apiRead = ProductRoute.read();
+const apiReadParams: string = apiRead!.params.productId;
 const paramsAreTyped: string = ProductRoute.useParams().productId;
 const catchAllParamsAreTyped: string = CatchAllRoute.useParams()._splat;
 const loaderDataIsTyped: { description: string } = ProductRoute.useLoaderData();
@@ -136,5 +140,7 @@ const randomObjectIsNotATarget = () => invalidate({ foo: 'bar' });
 const emptyObjectIsNotATarget = () => invalidate({});
 // @ts-expect-error all cannot be combined with a destination
 const allWithToIsRejected = () => invalidate({ all: true, to: '/playground/settings' });
+// @ts-expect-error a raw location cannot be combined with a raw destination
+const locationWithToRawIsRejected = () => useNavigate()({ pathname: '/a', toRaw: '/b' });
 
-void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];
+void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validLocationNavigate, apiRead, apiReadParams, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink, locationWithToRawIsRejected];

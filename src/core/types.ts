@@ -226,7 +226,15 @@ export type TypedDestination<Id extends RouteId = NonRoot<RouteId>> = {
   [K in Id]: { to: K } & StrictParams<K> & Omit<NavigateOptions, 'search'> & { search?: DestinationSearchInput<K> };
 }[Id];
 
-export type NavigateTarget = TypedDestination | string | -1 | ({ toRaw: string } & NavigateOptions);
+export type NavigateTarget =
+  | TypedDestination
+  | string
+  | -1
+  | ({ toRaw: string; to?: never; pathname?: never } & NavigateOptions)
+  // A raw, already-resolved location — what `location.prevLocation` (and any
+  // committed snapshot location) is. `search` is a formatted query string
+  // (leading `?` optional); `state`/`replace` compose like other targets.
+  | ({ pathname: string; search?: string; to?: never; toRaw?: never } & NavigateOptions);
 export type RouterRuntime = {
   navigate(target: NavigateTarget): Promise<void>;
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
