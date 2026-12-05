@@ -1,4 +1,4 @@
-import { getRoute, Link, useNavigate } from '../../src';
+import { getRoute, Link, useInvalidate, useNavigate } from '../../src';
 import { Route as CatchAllRoute } from '../../playground/routes/$';
 import { Route as SearchRoute, type TableFilters } from '../../playground/routes/playground/search';
 import { Route as ProductRoute } from '../../playground/routes/playground/cache/product/$productId';
@@ -120,4 +120,21 @@ const narrowActionOptions = {
 // Inference survives: the loader data is still a number, not unknown.
 const narrowActionLoaderData: number = narrowActionOptions.loader();
 
-void [narrowActionOptions, narrowActionLoaderData, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];
+// invalidate() target objects: { all: true }, { to }, strings and arrays of
+// those — random objects and non-literal `all` values are compile errors.
+const invalidate = useInvalidate();
+const validAllTarget = () => invalidate({ all: true });
+const validMixedArray = () => invalidate(['/playground/settings', { to: '/playground/cache/product/$productId', params: { productId: '1' } }]);
+const validAllInArray = () => invalidate(['/playground/settings', { all: true }]);
+// @ts-expect-error { all } must be the literal true — a truthy number is not allowed
+const allMustBeLiteralTrue = () => invalidate({ all: 3 });
+// @ts-expect-error same rule for false
+const allMustBeTrueNotFalse = () => invalidate({ all: false });
+// @ts-expect-error an object with no `to`/`toRaw`/`all` is not a target
+const randomObjectIsNotATarget = () => invalidate({ foo: 'bar' });
+// @ts-expect-error an empty object is not a target either
+const emptyObjectIsNotATarget = () => invalidate({});
+// @ts-expect-error all cannot be combined with a destination
+const allWithToIsRejected = () => invalidate({ all: true, to: '/playground/settings' });
+
+void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink];

@@ -305,7 +305,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
 | `validateSearch` | `{ parse(raw: Record<string, string \| string\[\]>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined \| (string \| number)\[\]> }` | Typed search contract (repeated keys arrive as arrays, arrays serialize back) — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
 | `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders |
-| `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void | Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
+| `beforeLoad` | `({ params, search, context, location, signal, redirect, setContext }) => void \| Promise<void>` | Runs for **every matched route on the chain** (parent → leaf, before any loader). Carries the navigation's abort signal — superseded when the next navigation starts, so in-flight guard work (an API call) can cancel itself. Prefetch guards receive the prefetch attempt's own signal. Actions intentionally have no signal — no navigation lifecycle — see [`redirect`](#redirect-redirect-in-beforeload) |
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
 | `actions` | `(args) => Record<string, (data) => unknown \| Promise<unknown>>` | Route mutations — see [Route Actions](#route-actions) |
 | `pendingFallback` | `ReactNode` | Shown while this route's loader (or first data load) is pending. The gate covers the whole route level: the route's `layout` is not mounted either while its loader data is pending, so a layout reading its own `useLoaderData()` only ever renders with the data in hand — no guard needed. Reading a DIFFERENT route's data (a parent layout reading its child's) can still be `undefined` while that route loads |
@@ -447,7 +447,7 @@ Catch-all routes take their special param:
 | `state` | `unknown` | `undefined` | Arbitrary value attached to the history entry |
 | `replace` | `boolean` | `false` | Replace the history entry instead of pushing |
 | `exact` | `boolean` | `false` | When `false`, the link is also active on nested URLs (`/settings` active at `/settings/profile`) |
-| `prefetch` | `'hover' | 'render' | 'viewport' | 'none'` | `Router` config | Per-link prefetch strategy override. `render`/`viewport` attempts are abortable (teardown/leaving aborts guards and loaders); a fired `hover` prefetch is best-effort by design |
+| `prefetch` | `'hover' \| 'render' \| 'viewport' \| 'none'` | `Router` config | Per-link prefetch strategy override. `render`/`viewport` attempts are abortable (teardown/leaving aborts guards and loaders); a fired `hover` prefetch is best-effort by design |
 | `hoverPrefetchDelay` | `number` | `Router` config | Per-link hover delay override |
 | `beforeNavigate` | `() => Promise<void>` | `undefined` | Awaited before navigation starts |
 | `as` | `(props: ElementProps<T>, state: LinkState) => ReactElement` | renders `<a>` | Custom element rendering — see [Custom elements via `as`](#custom-elements-via-as) |
@@ -1005,6 +1005,8 @@ await invalidate(['/posts', '/profile']); // several
 await invalidate(['/posts', { to: '/post/$id', params: { id: '17' } }]); // paths + typed targets in one array
 await invalidate('/post/$id');         // pattern — every cached match: /post/1, /post/17, ...
 await invalidate('/posts', { withChildren: true }); // + cached child URLs
+await invalidate({ all: true });       // revalidate EVERY cache entry (cache-only: uncached paths are never fetched)
+// a target object must carry `to`/`toRaw` or exactly `{ all: true }` — anything else throws
 await invalidate('/notes', { staleOnly: true });    // only already-stale entries
 await invalidate('/about', { force: false });       // cache-only (never fetch uncached paths)
 ```

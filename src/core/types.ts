@@ -149,12 +149,19 @@ export type CacheSnapshotEntry = {
 export type CacheSnapshot = CacheSnapshotEntry[];
 export type InvalidateResult = { path: string; data: unknown; error: Error | null };
 export type InvalidateOptions = { withChildren?: boolean; force?: boolean; staleOnly?: boolean };
-/** Anything `invalidate` accepts: current route (undefined), path(s), typed
- * targets — singly or mixed in an array. */
-export type InvalidateTarget =
+/** One entry of an `invalidate()` target list: a path, a typed route target,
+ * a raw URL, or the global `{ all: true }`. The `never`-typed fields keep the
+ * union's excess-property check strict — without them `{ all: true, to: '…' }`
+ * would compile (each key exists in SOME member). */
+export type InvalidateTargetEntry =
   | string
-  | Array<string | { to: RouteId; params?: Record<string, string> }>
-  | { to: RouteId; params?: Record<string, string> };
+  | { to: RouteId; params?: Record<string, string>; toRaw?: never; all?: never }
+  | { toRaw: string; to?: never; all?: never }
+  | { all: true; to?: never; toRaw?: never };
+/** Anything `invalidate` accepts: current route (undefined), a single entry,
+ * or a mixed array. `{ all: true }` revalidates every cache entry (cache-only)
+ * and is only meaningful as a whole-call target — never per-entry option. */
+export type InvalidateTarget = InvalidateTargetEntry | InvalidateTargetEntry[];
 
 /** The actions record a route declares (absent actions → never). */
 type ActionsOf<Id> = Id extends keyof TypedRouterRouteMap

@@ -464,5 +464,75 @@ describe('invalidate parity (original invalidate.test.ts)', () => {
     expect(itemLoader).toHaveBeenCalledTimes(2);
     expect(result.map(entry => entry.path).sort()).toEqual(['/users', '/users/7']);
   });
+
+  it('{ all: true } also works as an element of a mixed target array', async () => {
+    const usersLoader = vi.fn().mockResolvedValueOnce('old users').mockResolvedValue('fresh users');
+    const tree = root([
+      home(),
+      node('/users', '/users', { loader: usersLoader, staleTime: Infinity, component: () => <p>Users</p> }),
+    ]);
+    renderAt('/users', tree);
+    await screen.findByText('Users');
+    await act(async () => { await routerRuntime.navigate('/'); });
+    await screen.findByText('Home');
+    usersLoader.mockClear();
+    const result = await runInvalidate([{ all: true }]);
+    expect(usersLoader).toHaveBeenCalledTimes(1);
+    expect(result.map(entry => entry.path)).toEqual(['/users']);
+  });
+
+  it('{ all: true } revalidates every cache entry, uncached paths included never', async () => {
+    const usersLoader = vi.fn().mockResolvedValueOnce('old users').mockResolvedValue('fresh users');
+    const profileLoader = vi.fn().mockResolvedValueOnce('old profile').mockResolvedValue('fresh profile');
+    const homeLoader = vi.fn().mockResolvedValue('home');
+    const tree = root([
+      node('/', '/', { loader: homeLoader, staleTime: Infinity, component: () => <p>Home</p> }),
+      node('/users', '/users', { loader: usersLoader, staleTime: Infinity, component: () => <p>Users</p> }),
+      node('/profile', '/profile', { loader: profileLoader, staleTime: Infinity, component: () => <p>Profile</p> }),
+    ]);
+    // Visit /users and /profile; the never-visited '/' has a loader but no cache entry.
+    renderAt('/users', tree);
+    await vi.waitFor(() => expect(usersLoader).toHaveBeenCalledTimes(1));
+    await act(async () => { await routerRuntime.navigate('/profile'); });
+    await vi.waitFor(() => expect(profileLoader).toHaveBeenCalledTimes(1));
+    usersLoader.mockClear();
+    profileLoader.mockClear();
+    homeLoader.mockClear();
+    const result = await runInvalidate({ all: true });
+    expect(usersLoader).toHaveBeenCalledTimes(1);
+    expect(profileLoader).toHaveBeenCalledTimes(1);
+    // Cache-only: the never-visited route is not fetched by `all`.
+    expect(homeLoader).not.toHaveBeenCalled();
+    expect(result.map(entry => entry.path).sort()).toEqual(['/profile', '/users']);
+  });
+
+  it('rejects malformed target objects instead of silently invalidating the root', async () => {
+    const loader = vi.fn().mockResolvedValue('data');
+    const tree = root([
+      node('/users', '/users', { loader, staleTime: Infinity, component: () => <p>Users</p> }),
+    ]);
+    renderAt('/users', tree);
+    await screen.findByText('Users');
+    loader.mockClear();
+    // { all: 3 } — `all` must be the literal true, not any truthy value.
+    await expect(runInvalidate({ all: 3 } as never)).rejects.toThrow(/all.*exactly true/);
+    // { all: false } — same rule.
+    await expect(runInvalidate({ all: false } as never)).rejects.toThrow(/all.*exactly true/);
+    // all cannot be combined with a typed/raw destination.
+    await expect(runInvalidate({ all: true, to: '/users' } as never)).rejects.toThrow(/combined with \{ to \}\/\{ toRaw \}/);
+    // A random object with no destination: the old behavior silently
+    // interpolated '/' — now a loud error.
+    await expect(runInvalidate({} as never)).rejects.toThrow(/must carry "to"/);
+    await expect(runInvalidate({ foo: 'bar' } as never)).rejects.toThrow(/must carry "to"/);
+    // A cyclic object must not break the error path itself (describeTarget).
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    await expect(runInvalidate(cyclic as never)).rejects.toThrow(/must carry "to"/);
+    // None of the rejected calls touched the cache.
+    expect(loader).not.toHaveBeenCalled();
+    // The runtime escape hatch { toRaw } is now a first-class member.
+    const result = await runInvalidate({ toRaw: '/users' });
+    expect(result[0]?.path).toBe('/users');
+  });
 });
 

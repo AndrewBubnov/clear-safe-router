@@ -151,6 +151,7 @@ router-comparison build:
 | Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |
 | Unit tests leak router state into each other (a later test fails only after an earlier one ran) | The router is a process-global singleton — import `resetRouterState` from `clear-safe-router/core` and call it in `beforeEach`; it clears cache/errors/scroll but not the URL or `routerConfig`, so set `window.history` yourself and restore config you changed |
 | A section layout crashes on `data.name` right after navigation | A route level (its layout included) renders only after THAT route's loader data commits; a layout reading a DIFFERENT route's data (e.g. a parent reading its child's) may still see `undefined` — read the route's own data there, or guard cross-route reads |
+| Logout, user/locale/permission change — need everything refetched | `invalidate({ all: true })` revalidates every cache entry in one call (cache-only — uncached paths are never fetched); for a dead session prefer `resetRouterState()` + navigate: wipe the state, do not refetch it |
 | README/docs disagree with observed behavior | Trust the installed source (`dist/*.d.ts`, network log) over documentation; this repo's README documents current behavior — older installed versions differ |
 
 ## Load by task

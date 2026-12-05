@@ -39,7 +39,8 @@ await invalidate('/users');         // concrete path
 await invalidate('/users/:id');     // pattern → every matching cache entry
 await invalidate(['/a', '/b']);     // several targets
 await invalidate(undefined, { withChildren: true }); // extend to nested routes
-await invalidate(undefined, { staleOnly: true }); // mark stale, refetch lazily
+await invalidate(undefined, { staleOnly: true }); // revalidate only already-stale entries — fresh ones stay (the focus/online primitive)
+await invalidate({ all: true }); // revalidate every cache entry — cache-only, for logout/locale/permission-style "the world changed" moments
 ```
 
 Invalidation re-runs the loaders of the whole matched chain (parent layouts

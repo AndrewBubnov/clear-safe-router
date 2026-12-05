@@ -37,6 +37,7 @@ export type {
   InvalidateOptions,
   InvalidateResult,
   InvalidateTarget,
+  InvalidateTargetEntry,
   LoaderArgs,
   LazyModule,
   NavigateOptions,

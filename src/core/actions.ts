@@ -169,76 +169,19 @@ const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
   // unhandled rejection for runs that fail.
   run.then(release, release);
 };
-export const invalidate = async (
-  target?: InvalidateTarget,
+/** The shared revalidation pass: every location's whole matched chain
+ * (parent layouts first, leaf last), coalesced per cache key, results and
+ * snapshot updates included. Used by target-based `invalidate` and by the
+ * global `invalidate({ all: true })`. */
+const revalidateLocations = async (
+  locations: Map<string, RouterLocation>,
   options?: InvalidateOptions,
+  // Target-based callers pass `!isPattern`: uncached paths revalidate only
+  // when the target is a concrete path with force (patterns/`all` are
+  // cache-only). The loop below is agnostic to which shape produced the
+  // locations.
+  allowUncachedRun = false,
 ): Promise<InvalidateResult[]> => {
-  if (Array.isArray(target)) {
-    const results: InvalidateResult[] = [];
-    for (const entry of target)
-      results.push(...(await invalidate(entry, options)));
-    return results;
-  }
-  let targetPath: string;
-  let targetSearch: string | undefined;
-  // Canonical pathname (no trailing slash, no duplicate segments) so the target
-  // key always matches the key the navigation wrote — a raw "/users/1/" would
-  // otherwise produce a second, redundant loader run alongside the canonical one.
-  const canonicalize = (value: string) => {
-    const parts = value.split("/").filter(Boolean);
-    return parts.length ? `/${parts.join("/")}` : "/";
-  };
-  if (target === undefined) {
-    targetPath = canonicalize(snapshot().location.pathname);
-    targetSearch = snapshot().location.search;
-  } else if (typeof target === "string") {
-    const split = splitLocation(target);
-    targetPath = canonicalize(split.pathname);
-    targetSearch = target.includes("?") ? split.search : undefined;
-  } else {
-    targetPath = canonicalize(resolveTarget(target).pathname);
-    targetSearch = undefined;
-  }
-  const isBracketSegment = (part: string) => /^\[[^\]]+]$/.test(part);
-  const isPattern = targetPath
-    .split("/")
-    .filter(Boolean)
-    .some(
-      (part) =>
-        part.startsWith(":") || part.startsWith("$") || isBracketSegment(part),
-    );
-  const locations = new Map<string, RouterLocation>();
-  const addLocation = (pathname: string, search: string) => {
-    const url = `${pathname}${search}`;
-    if (!locations.has(url)) locations.set(url, { pathname, search });
-  };
-  for (const key of cache.keys()) {
-    const { url } = parseCacheKey(key);
-    const cached = splitUrl(url);
-    const matches = isPattern
-      ? matchesPath(targetPath, cached.pathname, !options?.withChildren)
-      : targetSearch !== undefined
-        ? // A target with search revalidates every cached search variant of that pathname.
-          cached.pathname === targetPath
-        : matchesPath(targetPath, cached.pathname, !options?.withChildren);
-    if (matches) addLocation(cached.pathname, cached.search);
-  }
-  if (!isPattern && options?.force !== false && !options?.staleOnly)
-    addLocation(targetPath, targetSearch ?? "");
-  // Dev-only miss reports. Two ways an explicit target can silently do
-  // nothing: the URL matches no route at all (a typo — the dangerous one), or
-  // a cache-only target (pattern, force:false, staleOnly) found no cache
-  // entries. Both are reported when the host enables route warnings.
-  if (target !== undefined && routerConfig.warnOnUnmatchedRoutes) {
-    const cacheOnly = isPattern || options?.force === false || !!options?.staleOnly;
-    const miss = cacheOnly
-      ? locations.size === 0
-      : !matchRoutes(targetPath, { pathname: targetPath, search: targetSearch ?? "" }, routesRef.current).at(-1);
-    if (miss)
-      console.warn(
-        `[clear-safe-router] invalidate(${JSON.stringify(target)}) matched nothing${cacheOnly ? " — pattern targets, force: false and staleOnly are cache-only and only re-run loaders for entries already in the cache" : " — the target path matches no route"}.`,
-      );
-  }
   const results: InvalidateResult[] = [];
   const seen = new Set<string>();
   for (const location of locations.values()) {
@@ -262,7 +205,7 @@ export const invalidate = async (
       if (options?.staleOnly && isCacheFresh(entry)) continue;
       const shouldRun = entry
         ? true
-        : !isPattern && options?.force !== false && !options?.staleOnly;
+        : allowUncachedRun && options?.force !== false && !options?.staleOnly;
       if (!shouldRun) continue;
       // A run started by an earlier invalidate in this turn still owns the key:
       // riding it returns the same fresh value instead of refetching again.
@@ -331,6 +274,127 @@ export const invalidate = async (
   }
   return results;
 };
+
+/** Revalidates EVERY cache entry at its own location — the `invalidate({ all: true })`
+ * implementation. Cache-only, like pattern targets: uncached paths are never fetched. */
+const invalidateAll = async (options?: InvalidateOptions): Promise<InvalidateResult[]> => {
+  const locations = new Map<string, RouterLocation>();
+  for (const key of cache.keys()) {
+    const { url } = parseCacheKey(key);
+    const cached = splitUrl(url);
+    const entryUrl = `${cached.pathname}${cached.search}`;
+    if (!locations.has(entryUrl)) locations.set(entryUrl, { pathname: cached.pathname, search: cached.search });
+  }
+  return revalidateLocations(locations, options, false);
+};
+
+/** Error-message rendering of a target: `JSON.stringify` throws on cyclic
+ * shapes and BigInt values — the target is caller-supplied, so degrade to
+ * `String()` instead of letting the error path itself throw. */
+const describeTarget = (target: unknown): string => {
+  try {
+    return JSON.stringify(target) ?? String(target);
+  } catch {
+    return String(target);
+  }
+};
+
+export const invalidate = async (
+  target?: InvalidateTarget,
+  options?: InvalidateOptions,
+): Promise<InvalidateResult[]> => {
+  // Target OBJECT validation — a malformed object must fail loudly instead of
+  // silently revalidating the root path (`resolveTarget({})` interpolates
+  // '/'). `{ all: true }` is the one no-destination shape: a real target
+  // object must carry `to`/`toRaw`.
+  if (target !== null && typeof target === "object" && !Array.isArray(target)) {
+    const record = target as Record<string, unknown>;
+    const hasAll = "all" in record;
+    const hasDestination = "to" in record || "toRaw" in record;
+    if (hasAll && record.all !== true)
+      throw new Error(
+        `[clear-safe-router] invalidate(${describeTarget(target)}): { all } must be exactly true`,
+      );
+    if (hasAll && hasDestination)
+      throw new Error(
+        `[clear-safe-router] invalidate(${describeTarget(target)}): { all: true } cannot be combined with { to }/{ toRaw }`,
+      );
+    if (hasAll) return invalidateAll(options);
+    if (!hasDestination)
+      throw new Error(
+        `[clear-safe-router] invalidate(${describeTarget(target)}): a target object must carry "to" (typed), "toRaw" (raw URL) or { all: true }`,
+      );
+  }
+  if (Array.isArray(target)) {
+    const results: InvalidateResult[] = [];
+    for (const entry of target)
+      results.push(...(await invalidate(entry, options)));
+    return results;
+  }
+  let targetPath: string;
+  let targetSearch: string | undefined;
+  // Canonical pathname (no trailing slash, no duplicate segments) so the target
+  // key always matches the key the navigation wrote — a raw "/users/1/" would
+  // otherwise produce a second, redundant loader run alongside the canonical one.
+  const canonicalize = (value: string) => {
+    const parts = value.split("/").filter(Boolean);
+    return parts.length ? `/${parts.join("/")}` : "/";
+  };
+  if (target === undefined) {
+    targetPath = canonicalize(snapshot().location.pathname);
+    targetSearch = snapshot().location.search;
+  } else if (typeof target === "string") {
+    const split = splitLocation(target);
+    targetPath = canonicalize(split.pathname);
+    targetSearch = target.includes("?") ? split.search : undefined;
+  } else {
+    // The `{ all: true }` variant was intercepted above; only `{ to }`/`{ toRaw }` remains.
+    targetPath = canonicalize(resolveTarget(target as Parameters<typeof resolveTarget>[0]).pathname);
+    targetSearch = undefined;
+  }
+  const isBracketSegment = (part: string) => /^\[[^\]]+]$/.test(part);
+  const isPattern = targetPath
+    .split("/")
+    .filter(Boolean)
+    .some(
+      (part) =>
+        part.startsWith(":") || part.startsWith("$") || isBracketSegment(part),
+    );
+  const locations = new Map<string, RouterLocation>();
+  const addLocation = (pathname: string, search: string) => {
+    const url = `${pathname}${search}`;
+    if (!locations.has(url)) locations.set(url, { pathname, search });
+  };
+  for (const key of cache.keys()) {
+    const { url } = parseCacheKey(key);
+    const cached = splitUrl(url);
+    const matches = isPattern
+      ? matchesPath(targetPath, cached.pathname, !options?.withChildren)
+      : targetSearch !== undefined
+        ? // A target with search revalidates every cached search variant of that pathname.
+          cached.pathname === targetPath
+        : matchesPath(targetPath, cached.pathname, !options?.withChildren);
+    if (matches) addLocation(cached.pathname, cached.search);
+  }
+  if (!isPattern && options?.force !== false && !options?.staleOnly)
+    addLocation(targetPath, targetSearch ?? "");
+  // Dev-only miss reports. Two ways an explicit target can silently do
+  // nothing: the URL matches no route at all (a typo — the dangerous one), or
+  // a cache-only target (pattern, force:false, staleOnly) found no cache
+  // entries. Both are reported when the host enables route warnings.
+  if (target !== undefined && routerConfig.warnOnUnmatchedRoutes) {
+    const cacheOnly = isPattern || options?.force === false || !!options?.staleOnly;
+    const miss = cacheOnly
+      ? locations.size === 0
+      : !matchRoutes(targetPath, { pathname: targetPath, search: targetSearch ?? "" }, routesRef.current).at(-1);
+    if (miss)
+      console.warn(
+        `[clear-safe-router] invalidate(${JSON.stringify(target)}) matched nothing${cacheOnly ? " — pattern targets, force: false and staleOnly are cache-only and only re-run loaders for entries already in the cache" : " — the target path matches no route"}.`,
+      );
+  }
+  return revalidateLocations(locations, options, !isPattern);
+};
+
 const runPrefetch = async (
   target: string | { to: string; params?: Record<string, string> },
   signal?: AbortSignal,

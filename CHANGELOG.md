@@ -2,6 +2,41 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.4
+
+### Fixed
+
+- A malformed `invalidate()` target object (`{ all: 3 }`, `{ foo: 'bar' }`,
+  `{}`) silently interpolated the root path and revalidated `/`; now it
+  throws a descriptive error instead. `{ all: true }` cannot be combined
+  with `{ to }`/`{ toRaw }` — at runtime (a throw) and at the type level
+  (mutually exclusive union members via `never` fields).
+
+### Added
+
+- `invalidate({ all: true })` — revalidate **every cache entry** in one call,
+  the "the world changed" moment (logout-level data shifts, locale or
+  permission changes with a live session). Cache-only like pattern targets:
+  uncached paths are never fetched. `{ all: true }` is a TARGET (the first
+  argument), not an option — `invalidate('/users', { all: true })` cannot
+  compile, and the revalidation pass behind it is shared with the regular
+  target flow (coalescing included). Compose via the options bag:
+  `invalidate({ all: true }, { staleOnly: true })` revalidates only the
+  already-stale entries. Array elements accept it too: `['/a', { all: true }]`.
+- `InvalidateTarget` gained the `{ toRaw }` member — the raw-URL escape hatch
+  the runtime always supported but the type did not (callers had to cast).
+  The entry union is nameable as `InvalidateTargetEntry` from both the core
+  and root barrels. `invalidate()` error messages render the target through a
+  try-guarded stringify (a cyclic/BigInt object no longer breaks the error
+  path itself).
+
+### Documentation
+
+- Skill/reference: the `staleOnly` comment said "mark stale, refetch
+  lazily" — the code revalidates already-stale entries eagerly and leaves
+  fresh ones alone; reworded. A guardrail row points logout-type flows at
+  `{ all: true }` (or `resetRouterState()` + navigate for a dead session).
+
 ## 1.3.3
 
 ### Fixed
@@ -50,6 +85,12 @@ All notable changes to `clear-safe-router` are documented here.
   section layout crashing on `data.name` (which data is guaranteed when).
   The trailing-slash id row now states that typed calls need the literal
   `/tasks/` while runtime accepts both spellings.
+- README: two table cells had unescaped pipes inside type signatures
+  (`beforeLoad`'s `void | Promise<void>`, the Link `prefetch` union) — the
+  rows silently split into extra columns and rendered misaligned. A doc
+  structure test (`docs.tables.test.ts`) now keeps every markdown table in
+  the shipped docs a real table: pure separator row in place, column counts
+  matching the header, blank line before each block.
 - README: the `pendingFallback` route option documents the layout gating;
   the Testing section documents a fresh mount with the cache kept alive
   (`cleanup()` + re-render, no reset) versus a genuinely cold router;
