@@ -80,6 +80,23 @@ try {
     console.error(`[smoke-pack] dist must not reference import.meta.env (it is baked to the library's own build mode):\n  ${bakedEnv.join('\n  ')}`);
     process.exitCode = 1;
   }
+
+  // The React JSX runtime must stay external: if it is inlined, dist carries
+  // a copy built against the machine's React version, and its dev-runtime
+  // internals (e.g. recentlyCreatedOwnerStacks) crash every consumer on a
+  // different React line — the 1.3.7 build crashes React 18 apps this way
+  // while `peerDependencies` still advertises react >=18.
+  const inlinedReact = [];
+  for (const file of distFiles) {
+    if (!file.endsWith('.js')) continue;
+    const source = readFileSync(file, 'utf8');
+    if (/recentlyCreatedOwnerStacks|react\.transitional\.element|__CLIENT_INTERNALS/.test(source))
+      inlinedReact.push(path.relative(pkgDir, file));
+  }
+  if (inlinedReact.length) {
+    console.error(`[smoke-pack] dist must not inline the React runtime (version-specific internals break other React lines):\n  ${inlinedReact.join('\n  ')}`);
+    process.exitCode = 1;
+  }
   if (missing.length) {
     console.error(`[smoke-pack] ${tarball} is missing files:\n  ${[...new Set(missing)].join('\n  ')}`);
     process.exitCode = 1;

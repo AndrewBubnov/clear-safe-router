@@ -21,7 +21,7 @@ export default defineConfig({
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      external: ['react', 'react-dom', 'vite', 'node:child_process', 'node:fs', 'node:path', 'node:url'],
+      external: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'vite', 'node:child_process', 'node:fs', 'node:path', 'node:url'],
       output: {
         // The kernel becomes a shared, stable-named chunk: `dist/kernel.js` is
         // imported by both the index entry and the ./core entry (whose thin

@@ -2,6 +2,30 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.8
+
+### Fixed
+
+- **React 18 apps crashed on first render** while `peerDependencies`
+  advertised `react >=18`. The lib build did not externalize
+  `react/jsx-runtime` / `react/jsx-dev-runtime`, so `dist` carried an inlined
+  copy of the JSX runtime from the build machine's React 19: its dev-runtime
+  internals (`recentlyCreatedOwnerStacks` via
+  `React.__CLIENT_INTERNALS_…`) do not exist in React 18, and any render
+  threw `Cannot read properties of undefined`. The runtime is now external
+  (dist imports `react/jsx-runtime`), so `react >=18` is true again.
+
+### Documentation
+
+- README, SKILL and `routes-and-loaders.md`: the error-fallback chain is now
+  documented to its end — route `errorFallback` → router `errorFallback` → a
+  built-in `<p role="alert">{error.message}</p>`. Previously the chain was
+  described as stopping at the router-level fallback (tables showed default
+  `undefined`), which reads as if a loader failure with no fallbacks
+  configured renders nothing; in fact a failed loader has always been
+  visible. Found by comparison testing against a router that DOES render a
+  silent empty page in that case.
+
 ## 1.3.7
 
 ### Added
