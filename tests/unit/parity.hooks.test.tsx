@@ -4,12 +4,14 @@ import type { ReactElement, ReactNode } from 'react';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
 import {
   getRoute,
+  routerRuntime,
   Link,
   Outlet,
   Router,
   useInvalidate,
   useLocation,
   useNavigate,
+  usePrefetch,
   useRouteStatus,
   useRouterContext,
   useSearchParams,
@@ -198,6 +200,33 @@ describe('hooks parity (original Link.test.tsx)', () => {
   it('useNavigate returns a function', async () => {
     await renderHookAt(() => typeof useNavigate());
     expect(screen.getByTestId('hook-value').textContent).toBe('"function"');
+  });
+
+  it('usePrefetch returns the stable runtime prefetch', async () => {
+    await renderHookAt(() => usePrefetch() === routerRuntime.prefetch);
+    expect(screen.getByTestId('hook-value').textContent).toBe('true');
+  });
+
+  it('usePrefetch warms a route outside any navigation (heavy-screen warmup)', async () => {
+    const loader = vi.fn(async () => 'reports data');
+    const HeavyWarm = () => {
+      const prefetch = usePrefetch();
+      return (
+        <button
+          data-testid="warm"
+          onClick={() => { void prefetch('/reports'); }}
+        />
+      );
+    };
+    renderAt('/home', root([
+      node('/reports', '/reports', { loader, component: () => <p>Reports</p> }),
+      node('/home', '/home', { component: () => <HeavyWarm /> }),
+    ]));
+    await screen.getByTestId('warm');
+    await act(async () => { screen.getByTestId('warm').click(); });
+    // The loader ran WITHOUT navigating: prefetch warms the cache in place.
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+    expect(window.location.pathname).toBe('/home');
   });
 
   it('useLoaderState returns loader data after loading', async () => {

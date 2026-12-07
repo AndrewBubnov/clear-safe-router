@@ -97,7 +97,11 @@ hover on desktop). `<Link>` options: `prefetch`
 (per-link override), `hoverPrefetchDelay` (ms, default 150).
 Concurrency: 4 desktop / 2 touch. A prefetch is never a superseder: it rides an
 already running flight for the same key and never aborts it — safe to hover
-aggressively. Route guards can veto prefetching (`beforeLoad` receives the
+aggressively.
+Programmatic warmup (non-`<Link>` triggers: table rows, cards, dropdown items,
+idle warmup of the likely next screen): `const prefetch = usePrefetch()` —
+`prefetch({ to, params })` on a custom hover or inside a `requestIdleCallback`;
+same guards, loader data and the lazy chunk in one flight. Route guards can veto prefetching (`beforeLoad` receives the
 prefetch attempt's own signal).
 
 ## Actions (mutations)

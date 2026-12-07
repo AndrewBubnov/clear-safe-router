@@ -2,6 +2,48 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.7
+
+### Added
+
+- `usePrefetch()` — programmatic route warmup with the full `<Link prefetch>`
+  machinery (loader data **and** the lazy chunk in one flight, concurrency
+  4/2, route guards run first, a prefetch never supersedes a running flight)
+  for triggers a link cannot express: a custom hover target (table row, card,
+  dropdown item that navigates with `onClick`) or an idle warmup of the screen
+  the user will most likely open next. The target is a raw path string or a
+  typed `{ to, params }`; pass an `AbortSignal` to cancel. The hook is a thin
+  stable delegate to `routerRuntime.prefetch` — the returned function never
+  changes identity between renders.
+
+### Documentation
+
+- README: a dedicated `usePrefetch()` section with the canonical scenarios
+  (custom hover targets, `requestIdleCallback` warmup) and the note that an
+  invalid target resolves quietly — a prefetch is a best-effort optimization,
+  not a navigation.
+- SKILL and `navigation-blocking-invalidation.md`: the prefetch enum now
+  lists `'render'` and `'auto'`, and the device-aware wording was corrected —
+  the default is `'hover'`, `'auto'` is the device-aware value (viewport on
+  touch, hover on desktop).
+
+## 1.3.6
+
+### Documentation
+
+- SKILL and `navigation-blocking-invalidation.md`: the `defaultPrefetch` enum
+  listed in docs was missing `'render'`; the prefetch sections also mentioned
+  the programmatic warmup seam.
+
+### Internal
+
+- A type-level guard (`components.check.ts`) pins every public component's
+  d.ts return to `ReactElement`/`ReactElement | null` — an inferred
+  `ReactNode` return compiles against @types/react 19 but breaks consumers
+  on @types/react 18 (TS2786).
+- The hidden-children dev-warning test no longer races the warning's
+  macrotask chain with a fixed sleep; it polls (`vi.waitFor`).
+
 ## 1.3.5
 
 ### Added

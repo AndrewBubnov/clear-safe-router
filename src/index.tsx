@@ -4,7 +4,7 @@ export { Router } from './router';
 export { Link } from './link';
 export {
   useNavigate, useLocation, useRouteStatus, useCacheSnapshot, useAction,
-  useSearchParams, useRestoreScroll, useBlocker, useInvalidate, useSubmitAction,
+  useSearchParams, useRestoreScroll, useBlocker, useInvalidate, usePrefetch, useSubmitAction,
   useActionState,
 } from './hooks';
 export { useRouterContext, routerRuntime, syncCacheSnapshot, resetRouterState } from './runtime';

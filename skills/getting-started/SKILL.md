@@ -92,7 +92,9 @@ The whole surface, one line each — details live in the references (load by
   manual (`invalidate(...)`).
 - **Prefetch** — `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none'`, per-link
   override, device-aware `'auto'` (viewport on touch, hover on desktop),
-  concurrency 4/2, never supersedes a running flight.
+  concurrency 4/2, never supersedes a running flight. Programmatic warmup for
+  non-`<Link>` triggers (table rows, idle warmup): `usePrefetch()` /
+  `routerRuntime.prefetch` — same machinery as `<Link prefetch>`.
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
   behavior configurable.
 - **View transitions** — `isAnimated` / `animationDuration` wrap navigations in

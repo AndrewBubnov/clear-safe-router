@@ -395,7 +395,7 @@ import { routerRuntime } from 'clear-safe-router';
 
 await routerRuntime.navigate('/products/42');            // same as useNavigate()
 await routerRuntime.invalidate();                        // same as useInvalidate()
-await routerRuntime.prefetch('/products/42');            // same as <Link prefetch>
+await routerRuntime.prefetch('/products/42');            // same as usePrefetch() and <Link prefetch>
 ```
 
 Same signatures as the hooks, no React dependency — the hooks are thin
@@ -1051,6 +1051,25 @@ Returns `{ path, data, error }[]` — one entry per revalidated route. A success
 Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. A route action revalidates the same way (it invalidates its own path with `force: true`).
 
 Invalidations issued in the same turn share one loader run per cache key. Chained `await invalidate()` calls, several `invalidate()` calls in one handler, or listing a parent and its child together each produce a single refetch: later calls ride the first run's fresh result instead of deleting it and fetching again. (Request counters that also count the route's own navigation loads will show one run per navigation plus one per invalidated key.) A call in a later turn (a new user action, focus/online revalidation) refetches normally.
+
+### `usePrefetch()`
+
+Programmatic prefetch — the same machinery `<Link prefetch>` uses (loader data **and** the lazy chunk, concurrency 4/2, guards run first, a prefetch never supersedes a running flight), for triggers a link cannot express:
+
+```tsx
+const prefetch = usePrefetch();
+
+// a table row / card / dropdown item that navigates with onClick, not a <Link>
+<div onMouseEnter={() => prefetch({ to: '/post/$id', params: { id: post.id } })} onClick={...} />
+
+// warm the screen the user will most likely open next (idle callback)
+useEffect(() => {
+  const idle = requestIdleCallback(() => prefetch('/reports/q4'));
+  return () => cancelIdleCallback(idle);
+}, []);
+```
+
+The target is a raw path string or a typed `{ to, params }`; pass an `AbortSignal` to cancel (`prefetch('/reports/q4', signal)`). Invalid targets resolve quietly — a prefetch is a best-effort optimization, not a navigation. The hook is a thin stable delegate to `routerRuntime.prefetch`, so the returned function never changes identity between renders.
 
 ### Dev warnings
 

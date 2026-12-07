@@ -201,6 +201,7 @@ export const useBlocker = (
   };
 };
 export const useInvalidate = () => routerRuntime.invalidate;
+export const usePrefetch = () => routerRuntime.prefetch;
 export const useSubmitAction = (
   name: string,
   options: {
