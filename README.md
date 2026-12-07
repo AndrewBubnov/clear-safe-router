@@ -281,7 +281,7 @@ import { routeTree } from './routeTree.gen';
 | `routes` | `RouteNode` | required | The generated `routeTree` |
 | `notFound` | `ReactNode` | `<p>Not found</p>` | Rendered when no route matches the URL |
 | `pendingFallback` | `ReactNode` | `undefined` | Global fallback shown while the first navigation is pending |
-| `errorFallback` | `ComponentType<{ error: Error }>` | `undefined` | Global error view for routes without their own `errorFallback` |
+| `errorFallback` | `ComponentType<{ error: Error }>` | `undefined` | Global error view for routes without their own `errorFallback`; without either, a built-in `<p role="alert">` shows the message |
 | `errorBoundary` | `ComponentType<{ children }>` | `undefined` | Custom error boundary around the route tree (catches render-time errors) |
 | `maxCacheSize` | `number` | `100` | Maximum cached loader entries; the least recently used entry is evicted when the limit is reached (the active route's entry is never evicted) |
 | `isAnimated` | `boolean` | `false` | Enable page transitions via the native View Transitions API |
@@ -872,7 +872,7 @@ await run({ text: 'Hello' }); // payload and data typed from the actions declara
 
 ## Error Handling
 
-- **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). The error object is also available via typed status APIs.
+- **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). With neither configured, the router renders a minimal built-in fallback — `<p role="alert">{error.message}</p>` — so a failed loader is always visible, never a silent empty page. The error object is also available via typed status APIs.
 - **Render errors** → the router-level `errorBoundary` prop.
 
 ```tsx

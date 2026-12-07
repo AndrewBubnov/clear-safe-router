@@ -108,7 +108,7 @@ Deciding what to render while a navigation loads, in priority order:
 | Cache has the exact `path + search` key (`optimistic: true`) | cached data of the **new** key, revalidated in background | `optimistic` |
 | `keepPreviousData: true`, previous data exists for this route | previous data stays on screen | `pending` |
 | otherwise | route `pendingFallback` | `pending` |
-| loader or beforeLoad failed | route `errorFallback` (or an inline error view) | `error` |
+| loader or beforeLoad failed | route `errorFallback`, then the router's `errorFallback`, then a built-in `<p role="alert">` | `error` |
 
 `keepPreviousData` applies when the pending navigation targets the same route
 and the previous location committed data for it — e.g. changing table filters.

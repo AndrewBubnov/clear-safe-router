@@ -124,7 +124,9 @@ The whole surface, one line each — details live in the references (load by
   below): `optimistic` → `keepPreviousData` → `pendingFallback`. The gate covers
   the whole route level: while the route's loader runs, its layout is not
   mounted either, so a layout sees its own loader data only after it commits.
-  Errors always replace content with `errorFallback`.
+  Errors always replace content with `errorFallback`; with neither the route's
+  nor the router's `errorFallback` set, a built-in `<p role="alert">` shows
+  the message — a failed loader is never a silent empty page.
 - **Routes without a `loader` never have loader data.** Do not read `data` on a
   loader-less route.
 - **Aborts are automatic.** Each navigation has one signal, passed to the
