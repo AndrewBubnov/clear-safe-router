@@ -90,8 +90,9 @@ The whole surface, one line each — details live in the references (load by
 - **Actions** — route-owned mutations via `actions` + `useSubmitAction`;
   invalidation is automatic for the CURRENT route only, related routes are
   manual (`invalidate(...)`).
-- **Prefetch** — `defaultPrefetch: 'hover' | 'viewport' | 'none'`, per-link
-  override, concurrency 4/2, never supersedes a running flight.
+- **Prefetch** — `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none'`, per-link
+  override, device-aware `'auto'` (viewport on touch, hover on desktop),
+  concurrency 4/2, never supersedes a running flight.
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
   behavior configurable.
 - **View transitions** — `isAnimated` / `animationDuration` wrap navigations in

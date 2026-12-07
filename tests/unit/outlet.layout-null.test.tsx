@@ -28,9 +28,12 @@ describe('dev warning for a layout-only parent that does not render Outlet (revi
     setRouterConfig(tree);
     window.history.replaceState(null, '', '/projects/');
     render(<Router routes={tree} />);
-    await new Promise((r) => setTimeout(r, 5));
-    const messages = warn.mock.calls.map((call) => String(call[0]));
-    expect(messages.some((m) => m.includes('"projects" does not render <Outlet />'))).toBe(true);
+    // The warning runs one macrotask AFTER the commit effect, so poll instead
+    // of a fixed sleep — under parallel test load a 5ms sleep raced it.
+    await vi.waitFor(() => {
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages.some((m) => m.includes('"projects" does not render <Outlet />'))).toBe(true);
+    });
     warn.mockRestore();
   });
 
@@ -45,7 +48,9 @@ describe('dev warning for a layout-only parent that does not render Outlet (revi
     window.history.replaceState(null, '', '/projects/');
     render(<Router routes={tree} />);
     await screen.findByText('Projects list');
-    await new Promise((r) => setTimeout(r, 5));
+    // Negative check: the warn chain is effect -> macrotask; leave a margin
+    // wider than a starved macrotask under parallel load.
+    await new Promise((r) => setTimeout(r, 50));
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

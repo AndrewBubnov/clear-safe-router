@@ -91,8 +91,9 @@ Rules that keep this from sprawling:
 
 ## Prefetch
 
-Router prop `defaultPrefetch: 'hover' | 'viewport' | 'none'` (device-aware
-default: viewport on touch, hover on desktop). `<Link>` options: `prefetch`
+Router prop `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none' | 'auto'`
+(default `'hover'`; device-aware `'auto'` resolves to viewport on touch,
+hover on desktop). `<Link>` options: `prefetch`
 (per-link override), `hoverPrefetchDelay` (ms, default 150).
 Concurrency: 4 desktop / 2 touch. A prefetch is never a superseder: it rides an
 already running flight for the same key and never aborts it — safe to hover
