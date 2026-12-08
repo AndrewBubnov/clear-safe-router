@@ -94,6 +94,14 @@ export const emit = () => {
     cacheSnapshotStore.setState(buildCacheSnapshot());
   listeners.forEach((listener) => listener());
 };
+/** A flight superseded by a newer load (a navigation aborting a background
+ * refetch, or a cache reset) resolves to this sentinel instead of a value:
+ * the newer owner publishes the data, so late awaiters must not mistake the
+ * resolution for the loader's own result and write it anywhere. The only
+ * value-reading consumer is revalidateLocations, which skips everything on
+ * the sentinel; the navigation path checks `controller.signal.aborted`
+ * right after its await and discards the value anyway. */
+export const SUPERSEDED = Symbol('clear-safe-router.superseded');
 export const runLoader = (
   match: RouteMatch,
   location: RouterLocation,
@@ -155,7 +163,7 @@ export const runLoader = (
         location,
       });
       if (requestSignal.aborted || flights.get(key)?.token !== token)
-        return undefined;
+        return SUPERSEDED;
       const previous = cache.get(key);
       if (previous?.timer) clearTimeout(previous.timer);
       const staleTime =
@@ -183,7 +191,7 @@ export const runLoader = (
       return value;
     } catch (error) {
       if (requestSignal.aborted || flights.get(key)?.token !== token)
-        return undefined;
+        return SUPERSEDED;
       const retry = match.route.options.retry ?? routerConfig.defaultRetry;
       const count = typeof retry === "number" ? retry : retry?.count ?? 0;
       const delay = typeof retry === "number" ? 0 : retry?.delay ?? 0;
@@ -192,7 +200,7 @@ export const runLoader = (
         // An abort during the retry pause is a supersede, not a failure: the
         // navigation is already someone else's — resolve quietly instead of
         // throwing the original error into the error maps.
-        if (requestSignal.aborted) return undefined;
+        if (requestSignal.aborted) return SUPERSEDED;
         return work(requestSignal);
       }
       throw error;

@@ -35,6 +35,7 @@ import {
   isCacheFresh,
   runLoader,
   clearCacheAndFlights,
+  SUPERSEDED,
 } from "./cache";
 import {
   formatSearch,
@@ -241,11 +242,24 @@ const revalidateLocations = async (
           retainInvalidationRun(key, started);
           value = await started;
         }
+        // A superseded run means a newer load owns this key (a navigation
+        // aborting this invalidate's in-flight flight): publishing its
+        // resolution would clobber the newer owner's fresher result. This is
+        // the BUG-CSR-1 class: the superseded resolution previously landed as
+        // `undefined` in the live data map while the navigation was still
+        // pending, mounting the section layout without its data and crashing
+        // the app.
+        if (value === SUPERSEDED) continue;
         results.push({
           path: `${location.pathname}${location.search}`,
           data: value,
           error: null,
         });
+        // The navigation owns the screen while it is pending: the snapshot's
+        // location already points at the new URL, so `isSameLocation` alone
+        // does not protect this write, and flipping a pending navigation to
+        // `active` renders the previous match chain as if it were committed.
+        if (snapshot().status === "pending") continue;
         if (!isSameLocation(location, snapshot().location)) continue;
         updateSnapshot((previous) => {
           const data = new Map(dataStore.getState());
@@ -271,6 +285,7 @@ const revalidateLocations = async (
           data: null,
           error: normalized,
         });
+        if (snapshot().status === "pending") continue;
         if (!isSameLocation(location, snapshot().location)) continue;
         updateSnapshot((previous) => {
           const errors = new Map(previous.errors);

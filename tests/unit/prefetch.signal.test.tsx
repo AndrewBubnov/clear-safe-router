@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Outlet, Router, routerRuntime } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 import { cache, routeKey, snapshot } from '../../src/core/state';
-import { runLoader } from '../../src/core/cache';
+import { SUPERSEDED, runLoader } from '../../src/core/cache';
 import type { FileRouteOptions, RouteMatch, RouteNode } from '../../src/types';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -187,7 +187,9 @@ describe('retry delay honors the abort', () => {
 		// The navigation is superseded while the retry delay is pending.
 		controller.abort();
 		const value = await Promise.all([promise, vi.advanceTimersByTimeAsync(5000)]).then(([resolved]) => resolved);
-		expect(value).toBeUndefined();
+		// Quiet supersede: no thrown error — the run resolves to the SUPERSEDED
+		// sentinel because a newer load owns the key.
+		expect(value).toBe(SUPERSEDED);
 		const { loaderErrors, beforeLoadErrors } = await import('../../src/core/state');
 		expect(loaderErrors.size).toBe(0);
 		expect(beforeLoadErrors.size).toBe(0);

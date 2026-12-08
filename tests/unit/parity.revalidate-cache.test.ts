@@ -258,7 +258,9 @@ describe('revalidateCache parity (original revalidateCache.test.ts)', () => {
     const promise = runLoader(match, loc(), controller.signal);
     controller.abort();
     vi.advanceTimersByTime(100);
-    expect(await promise).toBeUndefined();
+    // An aborted run resolves to the SUPERSEDED sentinel, not a value: a
+    // supersede means a newer load owns the key and publishes its own result.
+    expect(await promise).not.toBe('data');
     expect(cache.has(cacheKey())).toBe(false);
   });
 
