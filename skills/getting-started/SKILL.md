@@ -126,7 +126,12 @@ The whole surface, one line each — details live in the references (load by
   mounted either, so a layout sees its own loader data only after it commits.
   Errors always replace content with `errorFallback`; with neither the route's
   nor the router's `errorFallback` set, a built-in `<p role="alert">` shows
-  the message — a failed loader is never a silent empty page.
+  the message — a failed loader is never a silent empty page. The built-in
+  fallback is deliberately text-only (no retry button, no translatable
+  copy); a retry affordance is an app-level `errorFallback` whose button
+  calls `invalidate()` (the `useInvalidate()` hook inside components) — it
+  re-runs the route loaders, clears the error maps and flips the route back
+  to content.
 - **Routes without a `loader` never have loader data.** Do not read `data` on a
   loader-less route.
 - **Aborts are automatic.** Each navigation has one signal, passed to the

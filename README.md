@@ -872,8 +872,25 @@ await run({ text: 'Hello' }); // payload and data typed from the actions declara
 
 ## Error Handling
 
-- **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). With neither configured, the router renders a minimal built-in fallback — `<p role="alert">{error.message}</p>` — so a failed loader is always visible, never a silent empty page. The error object is also available via typed status APIs.
+- **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). With neither configured, the router renders a minimal built-in fallback — `<p role="alert">{error.message}</p>` — so a failed loader is always visible, never a silent empty page. The built-in fallback is deliberately text-only: it carries no retry button (and no translatable copy), so apps that want a retry affordance set an `errorFallback` of their own. The error object is also available via typed status APIs.
 - **Render errors** → the router-level `errorBoundary` prop.
+- **Retry affordance** — a failed loader is retried by re-invalidating the current location: `invalidate()` re-runs the route loaders, clears the route's error maps and flips the route back to content once data commits. A router-level default with a retry button is a few lines:
+
+```tsx
+import { Router, useInvalidate } from 'clear-safe-router';
+
+const RetryErrorView = ({ error }: { error: Error }) => {
+  const invalidate = useInvalidate();
+  return (
+    <div role="alert">
+      <p>{error.message}</p>
+      <button onClick={() => invalidate()}>Retry</button>
+    </div>
+  );
+};
+
+<Router routes={routeTree} errorFallback={RetryErrorView} />
+```
 
 ```tsx
 <Router routes={routeTree} errorBoundary={AppErrorBoundary} />

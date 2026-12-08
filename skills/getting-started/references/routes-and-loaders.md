@@ -116,6 +116,27 @@ The previous value is carried into the pending snapshot (seeded by the
 navigation itself); a failed loader always replaces kept data with the error
 view.
 
+The built-in `<p role="alert">` is deliberately minimal — text only, no
+retry button and no translatable copy. Retry UX belongs to an app-level
+`errorFallback`: calling `invalidate()` re-runs the route loaders, clears
+the route's error maps and flips the route back to content once data
+commits.
+
+```tsx
+import { Router, useInvalidate } from 'clear-safe-router';
+
+const RetryErrorView = ({ error }: { error: Error }) => {
+  const invalidate = useInvalidate();
+  return (
+    <div role="alert">
+      <p>{error.message}</p>
+      <button onClick={() => invalidate()}>Retry</button>
+    </div>
+  );
+};
+<Router routes={routeTree} errorFallback={RetryErrorView} />
+```
+
 A pending status is still reported by `useRouteStatus()` — use it for badges
 instead of blocking the table (an "updating…" chip that shifts layout is an
 anti-pattern here).
