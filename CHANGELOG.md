@@ -2,6 +2,32 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.9
+
+### Fixed
+
+- **A fire-and-forget `invalidate()` racing a navigation could crash the
+  app.** A background refetch superseded by a navigation (its flight aborted
+  when the user navigates away and back) resolved as `undefined`, and the
+  invalidate path wrote that `undefined` into the live snapshot and flipped
+  the still-pending navigation to `active` — the route layout then mounted
+  without its data while the screen it was mounted under belonged to the new
+  navigation (`Cannot read properties of undefined`) and React unmounted the
+  whole tree. Superseded runs now resolve to an internal sentinel instead of
+  a value, and `invalidate` skips publishing a superseded resolution or any
+  data write while a navigation is pending. Found by comparison testing
+  against a router that crashes the same way; covered by a headless race
+  test and an RTL regression reproducing the reported app flow.
+
+### Documentation
+
+- README, SKILL and `routes-and-loaders.md`: the built-in error fallback is
+  now documented as deliberately text-only — it carries no retry affordance
+  and no translatable copy. A retry button is app-level UX: the docs show a
+  few-lines `errorFallback` recipe whose button calls `invalidate()` to
+  re-run the route loaders, clear the error maps and return the route to
+  content.
+
 ## 1.3.8
 
 ### Fixed
