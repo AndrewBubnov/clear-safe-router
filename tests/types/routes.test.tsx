@@ -55,6 +55,12 @@ const apiWrongParam: string = itemRouteApi.useParams().bogus;
 // @ts-expect-error params shape must match the route ID
 const apiParamsWrongShape: { nestId: string; bogus: string } = itemRouteApi.useParams();
 
+// Route.useInvalidate: the hook-shaped invalidation, same targets as the
+// imperative `Route.invalidate`.
+const apiInvalidate = itemRouteApi.useInvalidate();
+void apiInvalidate('/playground/nest');
+void itemRouteApi.invalidate('/playground/nest');
+
 // validateSearch: useSearch is the schema's parse output with defaults applied.
 const searchTyped: TableFilters = SearchRoute.useSearch();
 const brandIsTyped: ('nike' | 'reebok' | 'adidas')[] = SearchRoute.useSearch().brand;

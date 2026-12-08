@@ -1065,7 +1065,7 @@ await invalidate('/about', { force: false });       // cache-only (never fetch u
 
 Returns `{ path, data, error }[]` — one entry per revalidated route. A successful revalidation of the active route also resets its status to `active`, so recovering from an error page is just `await invalidate()`. Pattern targets are always cache-only — they never fetch the pattern itself.
 
-Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. A route action revalidates the same way (it invalidates its own path with `force: true`).
+Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. The chain is matched at the target's own URL: descendants of the target (the detail routes below an invalidated section) are separate cache locations and are not included unless `{ withChildren: true }` widens the target to every cached descendant URL. A route action revalidates the same way (it invalidates its own path with `force: true`).
 
 Invalidations issued in the same turn share one loader run per cache key. Chained `await invalidate()` calls, several `invalidate()` calls in one handler, or listing a parent and its child together each produce a single refetch: later calls ride the first run's fresh result instead of deleting it and fetching again. (Request counters that also count the route's own navigation loads will show one run per navigation plus one per invalidated key.) A call in a later turn (a new user action, focus/online revalidation) refetches normally.
 

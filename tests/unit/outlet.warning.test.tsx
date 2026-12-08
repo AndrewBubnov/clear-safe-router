@@ -67,6 +67,28 @@ describe('hidden children dev warning', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('warns once for the shallowest missing level when two levels hide their children', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    routerConfig.warnOnHiddenChildren = true;
+    // Root hides the section, so the section never mounts and never had the
+    // chance to render an Outlet — blaming "section" too would just point at
+    // the wrong route. Only the shallowest missing level gets the verdict.
+    // Unique ids: the mounted/warned registries persist across router resets,
+    // so reusing ids from the test above would silence this case.
+    const tree = node('__root__', '/', { component: () => <p>root shell, no outlet</p> }, [
+      node('sh-section', '/sh', { component: () => <p>Section (no outlet here)</p> }, [
+        node('sh-items', '/sh/items', { component: () => <p>Items</p> }),
+      ]),
+    ]);
+    renderAt('/sh/items', tree);
+    // The hidden root delays the whole chain: registrations and the verdict
+    // need more than one macrotask here (unlike the single-level case).
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('"__root__"');
+    expect(warn.mock.calls[0]?.[0]).toContain('"sh-section"');
+  });
+
   it('does not warn when the flag is off (default)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tree = root([

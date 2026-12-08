@@ -99,6 +99,10 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   /** Revalidates this route's cached data — the same `invalidate` the global
    * hook returns, bound to nothing (target is yours to choose). */
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
+  /** The same invalidation function in the hook shape, mirroring the global
+   * `useInvalidate` — call sites that prefer `Route.use*()` style get the
+   * identical `invalidate`. */
+  useInvalidate(): (target?: InvalidateTarget, options?: InvalidateOptions) => Promise<InvalidateResult[]>;
   /** Runs this route's action by name — the name and the payload are typed
    * from the route's own `actions` declaration. Throws on failure; for a
    * stateful variant use `useActionState`. */
@@ -135,6 +139,10 @@ export type RouteApi<Id extends RouteId = RouteId> = {
   useSearch(): SearchForId<Id>;
   setSearch(input: SearchInputForId<Id>): void;
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
+  /** The same invalidation function in the hook shape, mirroring the global
+   * `useInvalidate` — call sites that prefer `Route.use*()` style get the
+   * identical `invalidate`. */
+  useInvalidate(): (target?: InvalidateTarget, options?: InvalidateOptions) => Promise<InvalidateResult[]>;
   /** Runs the route's action by name — typed from the registry. Throws on
    * failure; for a stateful variant use `useActionState`. */
   useAction<Name extends ActionNames<Id>>(name: Name): (input: ActionPayload<Id, Name>) => Promise<ActionData<Id, Name>>;

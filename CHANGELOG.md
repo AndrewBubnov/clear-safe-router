@@ -2,6 +2,34 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.10
+
+### Added
+
+- `Route.useInvalidate()` — the hook-shaped invalidation on `createFileRoute`
+  / `getRoute` objects, mirroring the global `useInvalidate`; it returns the
+  same `invalidate` the imperative `Route.invalidate` already exposed, so
+  call sites that prefer the `Route.use*()` style no longer need to know
+  that `invalidate` returns a promise. Found in comparison testing.
+
+### Fixed
+
+- The dev-only "does not render `<Outlet />`" warning fired once per hidden
+  level, so a missing `<Outlet />` at an outer level produced a second,
+  misleading warning about a route that never mounted at all. The verdict
+  now goes to the shallowest missing level only — deeper levels inherit the
+  hiding and are not blamed. Found in comparison testing.
+
+### Documentation
+
+- README and `navigation-blocking-invalidation.md`: it is now explicit that
+  an invalidation re-runs the whole chain matched at the target's own URL —
+  descendants (the detail routes below an invalidated section) are separate
+  cache locations and need `{ withChildren: true }`. A new recipe covers the
+  common case: a mutation in a child route refreshing the parent section and
+  its sibling details with one `invalidate('/section', { withChildren: true })`
+  call. The documented semantics are pinned by a headless test.
+
 ## 1.3.9
 
 ### Fixed

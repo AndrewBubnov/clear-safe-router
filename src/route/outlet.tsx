@@ -49,10 +49,20 @@ export const reportHiddenChildren = (state: RouterSnapshot) => {
     // The verdict is about this commit: a newer snapshot means the chain moved
     // on and its own effect run will check instead.
     if (snapshot() !== state) return;
+    // Only the shallowest missing level gets a verdict: a level below an
+    // unmounted level was hidden by its ancestor and never had the chance to
+    // render an Outlet, so warning about it too just doubles the noise and
+    // points at the wrong route.
+    let ancestorMounted = true;
     for (let index = 1; index < state.matches.length; index++) {
       const match = state.matches[index]!;
       const parent = state.matches[index - 1]!;
-      if (mountedOutlets.has(match.route.id)) continue;
+      if (mountedOutlets.has(match.route.id)) {
+        ancestorMounted = true;
+        continue;
+      }
+      if (!ancestorMounted) continue;
+      ancestorMounted = false;
       if (state.errors.has(parent.route.id)) continue;
       const parentComponent: unknown = parent.route.options.component;
       // A lazy parent whose chunk is still loading gets a pass: its fallback

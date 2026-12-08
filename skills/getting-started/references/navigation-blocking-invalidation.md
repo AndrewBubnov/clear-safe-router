@@ -43,9 +43,13 @@ await invalidate(undefined, { staleOnly: true }); // revalidate only already-sta
 await invalidate({ all: true }); // revalidate every cache entry — cache-only, for logout/locale/permission-style "the world changed" moments
 ```
 
-Invalidation re-runs the loaders of the whole matched chain (parent layouts
-first, then the leaf — a layout loader has its own cache key); only results
-matching the currently active `pathname + search` update the on-screen data.
+Invalidation re-runs the loaders of the whole chain the target URL matches
+(parent layouts first, then the leaf — a layout loader has its own cache
+key). The chain is matched at the target's own URL: descendants of the
+target (the detail routes below an invalidated section) are separate cache
+locations and are not included unless `{ withChildren: true }` widens the
+target to every cached descendant URL. Only results matching the currently
+active `pathname + search` update the on-screen data.
 The target is canonicalized (trailing slashes, duplicate segments).
 Invalidations issued in the same turn (chained awaits, several calls in one
 handler, a parent and its child listed together) share one loader run per
@@ -53,6 +57,25 @@ cache key — beyond the loads the route's own navigation performs. Use for
 post-mutation refreshes. The split to remember: the route whose action ran is
 invalidated automatically — related routes are manual. `useSubmitAction` adds
 dependent invalidations automatically.
+
+### Recipe: a mutation in a child route — refresh the parent and its siblings
+
+A mutation on a detail route usually changes what its section shows. Calling
+`invalidate()` with no target re-runs the chain of the CURRENT location —
+the section layout loader and the detail the user is on. The sibling detail
+URLs the user can navigate back to are separate cache locations;
+`{ withChildren: true }` covers them in one call:
+
+```tsx
+// routes/clients/$clientId.tsx — the rename action
+actions: ({ params }) => ({
+  rename: async (name: string) => {
+    await api.renameClient(params.clientId, name);
+    // the section, the list and every cached detail — one call
+    await invalidate('/clients', { withChildren: true });
+  },
+}),
+```
 
 ### Recipe: after a mutation, refresh every affected screen
 
