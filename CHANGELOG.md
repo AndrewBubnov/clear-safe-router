@@ -2,6 +2,31 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 1.3.11
+
+### Fixed
+
+- **Rapid filter switching with `keepPreviousData` flashed the fallback**
+  (BUG-CSR-R8 from the comparison matrix). When a superseding navigation
+  started while another was still pending, the new navigation lost its
+  `keepPreviousData` seed and the whole list dropped to `pendingFallback`
+  for the loader window — filters and table disappeared and any input inside
+  the window was lost. The cause: a pending navigation replaces the live
+  data map with its SEEDED map (values re-keyed to the new location), so the
+  committed value was no longer findable under the committed key by a
+  superseding navigation. Seeding now falls back to the loader commit's
+  cache entry for the committed key, so chains of superseding navigations
+  keep the previous data on screen exactly like a single switch does.
+
+### Documentation
+
+- README: the Vite plugin section now states the plugin is ESM-only —
+  without `"type": "module"` in `package.json` Vite can load the config as
+  CJS and fail to import the plugin (`ERR_REQUIRE_ESM`); the note names the
+  `"type": "module"` fix and the `vite.config.mts` alternative. Found in
+  comparison testing — the only setup friction that required a web search
+  instead of the docs.
+
 ## 1.3.10
 
 ### Added

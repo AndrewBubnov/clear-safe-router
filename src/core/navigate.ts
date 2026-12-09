@@ -133,7 +133,15 @@ export const loadLocation = async (
     // not touched — only the loader commit writes it. Skipped after an error
     // commit: an error view must not sit on stale-looking data.
     if (match.route.options.keepPreviousData && !data.has(key) && previousStatus !== 'error') {
-      const previousValue = from ? dataStore.getState().get(routeKey(match.route, from)) : undefined;
+      const fromKey = from ? routeKey(match.route, from) : undefined;
+      // BUG-CSR-R8: a pending navigation replaces dataStore with its SEEDED
+      // map (values re-keyed to the new location), so the committed value is
+      // no longer findable under the committed key. A superseding navigation
+      // within the same pending window still needs it — fall back to the
+      // loader commit's cache entry for the committed key.
+      const previousValue =
+        (fromKey ? dataStore.getState().get(fromKey) : undefined) ??
+        (fromKey ? cache.get(fromKey)?.value : undefined);
       if (previousValue !== undefined) data.set(key, previousValue);
     }
     if (match.route.options.loader && !isCacheFresh(entry)) needsLoading = true;
