@@ -732,6 +732,10 @@ Route.setSearch({ brand: ['nike', 'reebok'] }); // ?brand=nike&brand=reebok
 Route.setSearch({ page: 1 });                   // back to the default — omitted from the URL
 // @ts-expect-error: unknown search members are compile errors
 Route.setSearch({ bogus: 1 });
+// Clearing a key: the merge keeps null/undefined and the canonical
+// serialization omits them, so the key disappears from the URL (no special
+// schema support needed — the parsed field just has to admit null):
+Route.setSearch({ q: null });                   // ?q=… is gone; ?q=… comes back on the next non-null write
 ```
 
 `setSearch` performs a full navigation (a history entry, the loader re-runs with the updated query, the result is cached per `pathname + search`) — the same semantics as [`setSearchParams`](#usesearchparams), but the values are typed and the schema serializes them.
@@ -754,6 +758,7 @@ The schema lives on the route definition, so every API that targets the route �
 - The **loader keeps receiving the raw string record** (`search: Record<string, string>`, repeated keys collapsed): parse your own object there when the loader needs it — the same shape TanStack Router hands its loaders.
 - `Route.setSearch` merges the partial over the **current parsed value**. `Link`'s and `navigate`'s `search` merge over the target schema's **defaults** and go through the same `serialize` — so `Link`, `navigate` and `setSearch` produce the **same canonical URL** for the same typed value, even when `serialize` is not the identity (renamed keys, compact encodings). Without a schema, `search` keeps the raw `formatSearch` semantics (replace).
 - **Keys the schema doesn't read ride along untouched.** `setSearch` preserves the rest of the current URL (a `utm_source` you didn't touch, params owned by sibling routes); `Link` and `navigate` preserve the free-form keys you pass alongside the typed ones (`search={{ page: 2, utm: 'mail' }}`). The schema owns the keys it parses — nothing else.
+- **Clearing a key is a `null`/`undefined` value.** `Route.setSearch({ q: null })` removes `?q=…` from the URL: the merge keeps the `null`, and the canonical serialization omits `null`/`undefined` values — no schema support required. The parsed field has to admit `null` for the call to type-check (`q: string | null` in the schema's parse output); for a non-nullable field, pass its default instead.
 - Routes **without** a schema are unchanged: `useSearch()` returns the raw string record and `search` accepts anything `formatSearch` eats — including numbers.
 
 **`validateSearch` vs `useSearchParams()`.** On a route with a schema, prefer `Route.useSearch()` / `Route.setSearch()` — the typed object with defaults is easier to read and write correctly, and multi-value params are expressible as arrays. The global `useSearchParams()` remains the raw escape hatch: it works without knowing the route (any component, the current location), accepts functional updates over `URLSearchParams`, and is still documented for open-ended query state. Params differ from search here: `useParams` is always typed by the registry, so the global raw hook was removed entirely — search is typed only when a schema is declared.

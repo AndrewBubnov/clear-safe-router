@@ -162,6 +162,34 @@ describe('validateSearch (headless core)', () => {
     await vi_waitFor(() => env.currentUrl() === '/plain?a=1&b=3');
   });
 
+  it('setSearch clears a key with null or undefined (parse admits null, serializer may drop empties)', async () => {
+    // A common nullable filter field: parse yields null when the key is
+    // absent, serialize drops the empty value.
+    const nullableSchema: SearchSchema<{ q: string | null }> = {
+      parse: (raw) => ({ q: typeof raw.q === 'string' ? raw.q : null }),
+      serialize: (value) => (value.q ? { q: value.q } : {}),
+    };
+    const tree = [node('list', '/tasks', { validateSearch: nullableSchema })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?q=hi' });
+    updateRouteSearch('list', { q: null });
+    await vi_waitFor(() => env.currentUrl() === '/tasks');
+    // The key comes back when a value is set again.
+    updateRouteSearch('list', { q: 'back' });
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=back');
+    // undefined clears too.
+    updateRouteSearch('list', { q: undefined });
+    await vi_waitFor(() => env.currentUrl() === '/tasks');
+  });
+
+  it('setSearch clears a key on a schema-less route (formatSearch omits null)', async () => {
+    const tree = [node('plain', '/plain', {})];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/plain?a=1&b=2' });
+    updateRouteSearch('plain', { b: null });
+    await vi_waitFor(() => env.currentUrl() === '/plain?a=1');
+  });
+
   it('setSearch on a route outside the active chain throws', async () => {
     const tree = [node('list', '/tasks', { validateSearch: filtersSchema })];
     setRouterConfig(node('__root__', '/', {}, tree));

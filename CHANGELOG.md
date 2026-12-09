@@ -20,6 +20,15 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Documentation
 
+- README: a typed-search recipe for clearing a query key —
+  `Route.setSearch({ q: null })`. The merge keeps the `null` and the
+  canonical serialization omits `null`/`undefined`, so the key disappears
+  from the URL with no schema support; the parsed field just has to admit
+  `null` (for a non-nullable field, pass its default). Pinned by headless
+  tests (schema route and schema-less route) and added to the merge-semantics
+  contract bullet. Found in comparison testing — reviewers repeatedly funneled
+  partials through their own pre-merge filtering and silently dropped the
+  clear.
 - README: the Vite plugin section now states the plugin is ESM-only —
   without `"type": "module"` in `package.json` Vite can load the config as
   CJS and fail to import the plugin (`ERR_REQUIRE_ESM`); the note names the
