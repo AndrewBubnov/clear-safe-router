@@ -856,14 +856,18 @@ Actions resolve against the **leaf** route (the one that matched the URL) —
 declare them on the route whose component calls them, the same rule the
 loader already follows.
 
-### `useActionState()`
+### `useRouteActionState()`
 
 The stateful `useAction`: same lookup and automatic invalidation, but the
 outcome lands in state instead of throwing — the same contract as
-clear-react-router's `useActionState`, so both Clear routers share one API:
+clear-react-router's `useActionState`. The name deliberately avoids the
+hook collision with React 19's own `useActionState`: with both exported in
+the same files, importing the wrong one is an easy mistake (React's version
+has an entirely different signature). Call sites that prefer the shorter
+name use the route object's `useActionState` method instead:
 
 ```tsx
-const { run, isPending, data, error } = useActionState('add');
+const { run, isPending, data, error } = useRouteActionState('add');
 await run({ text: 'Hello' }); // resolves to { data, error }, never throws
 // isPending while the action is in flight; data/error mirror the last attempt
 ```

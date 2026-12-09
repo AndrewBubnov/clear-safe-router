@@ -46,7 +46,8 @@ let cacheSnapshotHintShown = false;
 
 /** Programmatic route action — the same automatic invalidation as
  * `useSubmitAction`, without the form/isSubmitting state. Throws on failure;
- * for a stateful variant that captures the outcome, use `useActionState`. */
+ * for a stateful variant that captures the outcome, use
+ * `useRouteActionState`. */
 export const useAction = (name: string) =>
   useCallback(
     (input: Record<string, unknown>) => submitRouteAction(name, input),
@@ -56,9 +57,12 @@ export const useAction = (name: string) =>
 /** Stateful programmatic action: the same lookup and automatic invalidation
  * as `useAction`, but the outcome lands in state instead of throwing —
  * `run(input)` resolves to `{ data, error }`, while `isPending`, `data` and
- * `error` mirror the latest attempt. Same contract as
- * clear-react-router's `useActionState`. */
-export const useActionState = (name: string) => {
+ * `error` mirror the latest attempt. Named `useRouteActionState` (not
+ * `useActionState`) to stay clear of the React 19 hook of that name —
+ * importing the two alongside each other was an easy wrong-import trap for
+ * agent-driven codebases. Same contract as clear-react-router's
+ * `useActionState`. */
+export const useRouteActionState = (name: string) => {
   const [isPending, setIsPending] = useState(false);
   const [data, setData] = useState<unknown>(undefined);
   const [error, setError] = useState<Error | null>(null);

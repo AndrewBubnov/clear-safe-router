@@ -4,6 +4,18 @@ All notable changes to `clear-safe-router` are documented here.
 
 ## 1.3.11
 
+### Changed
+
+- **The global `useActionState` hook is renamed to `useRouteActionState`.**
+  React 19 ships a core hook with the exact same name but a completely
+  different signature, and both end up imported from the same files — the
+  wrong import compiles sometimes and fails in confusing ways. The
+  comparison agent hit precisely this wrong-import trap, which is why the
+  name mattered more than the one-word brevity. The rename mirrors the
+  route object's `useActionState` method (unchanged — as an object member it
+  cannot collide with the React import); `useAction` and `useSubmitAction`
+  keep their names. Update imports from `clear-safe-router` accordingly.
+
 ### Fixed
 
 - **Rapid filter switching with `keepPreviousData` flashed the fallback**

@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
-import { Outlet, Router, useActionState } from '../../src/index';
+import { Outlet, Router, useRouteActionState } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -18,11 +18,11 @@ const renderAt = (path: string, tree: RouteNode) => {
 
 afterEach(() => { cleanup(); resetRouterState(); vi.restoreAllMocks(); });
 
-describe('useActionState', () => {
+describe('useRouteActionState', () => {
   it('captures data on success and keeps revalidating the route', async () => {
     let calls = 0;
     const Caller = () => {
-      const { run, isPending, data, error } = useActionState('save');
+      const { run, isPending, data, error } = useRouteActionState('save');
       return (
         <button onClick={() => { void run({ x: 7 }); }}>
           save:{isPending ? 'pending' : 'idle'}|data:{data ? JSON.stringify(data) : 'none'}|error:{error ? 'yes' : 'no'}
@@ -49,7 +49,7 @@ describe('useActionState', () => {
 
   it('captures errors instead of throwing', async () => {
     const Caller = () => {
-      const { run, data, error } = useActionState('boom');
+      const { run, data, error } = useRouteActionState('boom');
       return (
         <button onClick={() => { void run({}); }}>
           data:{data ? 'set' : 'none'}|error:{error ? error.message : 'no'}
@@ -72,7 +72,7 @@ describe('useActionState', () => {
     let release: (value: unknown) => void = () => {};
     const gate = new Promise((resolve) => { release = resolve; });
     const Caller = () => {
-      const { run, isPending } = useActionState('slow');
+      const { run, isPending } = useRouteActionState('slow');
       return <button onClick={() => { void run({}); }}>pending:{String(isPending)}</button>;
     };
     const tree = root([
@@ -90,7 +90,7 @@ describe('useActionState', () => {
 
   it('does not rethrow when the action name is unknown', async () => {
     const Caller = () => {
-      const { run, error } = useActionState('missing');
+      const { run, error } = useRouteActionState('missing');
       return <button onClick={() => { void run({}); }}>error:{error ? error.message.slice(0, 30) : 'no'}</button>;
     };
     const tree = root([

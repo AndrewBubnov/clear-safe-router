@@ -1,6 +1,6 @@
 import type { FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId, SearchFor, SearchForId } from '../types';
 import { invalidate, readRouteData, updateRouteSearch, useRouteData } from '../runtime';
-import { useAction, useActionState, useInvalidate } from '../hooks';
+import { useAction, useInvalidate, useRouteActionState } from '../hooks';
 
 type LoaderData<Options> = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown;
 type FileDefinition<Id extends RouteId, Options extends FileRouteOptions<ParamsFor<Id>>> = FileRouteDefinition<Id, Options>;
@@ -19,7 +19,7 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
   // the global hooks (same runtime behavior — the registry types are added on
   // top by the declared signatures, the raw hooks stay name-agnostic).
   useAction: (name) => useAction(name) as ReturnType<FileDefinition<Id, Options>['useAction']>,
-  useActionState: (name) => useActionState(name) as ReturnType<FileDefinition<Id, Options>['useActionState']>,
+  useActionState: (name) => useRouteActionState(name) as ReturnType<FileDefinition<Id, Options>['useActionState']>,
   useLoaderData: <T = LoaderData<Options>>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {
@@ -39,7 +39,7 @@ export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   invalidate: (target, options) => invalidate(target, options),
   useInvalidate: () => useInvalidate(),
   useAction: (name) => useAction(name) as ReturnType<RouteApi<Id>['useAction']>,
-  useActionState: (name) => useActionState(name) as ReturnType<RouteApi<Id>['useActionState']>,
+  useActionState: (name) => useRouteActionState(name) as ReturnType<RouteApi<Id>['useActionState']>,
   useLoaderData: <T = unknown>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {

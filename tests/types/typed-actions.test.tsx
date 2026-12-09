@@ -96,7 +96,7 @@ const stateRun: (input: { text: string }) => Promise<{ data: { renamed: string; 
   state.run;
 const stateData: { renamed: string; ctx: Record<string, unknown> } | undefined = state.data;
 const stateErr: Error | null = state.error;
-// @ts-expect-error wrong payload via useActionState.run
+// @ts-expect-error wrong payload via useRouteActionState.run
 state.run({ text: 42 });
 void stateRun;
 void stateData;

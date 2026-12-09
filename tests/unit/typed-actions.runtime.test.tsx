@@ -18,7 +18,7 @@ const renderAt = (path: string, tree: RouteNode) => {
 
 afterEach(() => { cleanup(); resetRouterState(); });
 
-describe('typed Route.useAction / Route.useActionState (runtime parity with the global hooks)', () => {
+describe('typed Route.useAction / Route.useRouteActionState (runtime parity with the global hooks)', () => {
   it('Route.useAction runs the action and revalidates the route', async () => {
     let calls = 0;
     const Caller = () => {
@@ -38,7 +38,7 @@ describe('typed Route.useAction / Route.useActionState (runtime parity with the 
     await screen.findByText('data:2');
   });
 
-  it('Route.useActionState captures data, error and isPending; never throws', async () => {
+  it('Route.useRouteActionState captures data, error and isPending; never throws', async () => {
     let click = 0;
     const Caller = () => {
       const state = (getRoute as any)('/items').useActionState('save');

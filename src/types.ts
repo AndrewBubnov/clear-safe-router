@@ -109,7 +109,7 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   useAction<Name extends ActionNames<Id>>(name: Name): (input: ActionPayload<Id, Name>) => Promise<ActionData<Id, Name>>;
   /** The stateful typed action: `run` never throws (the outcome lands in
    * `data`/`error`), `isPending` mirrors the in-flight attempt. Same contract
-   * as the global `useActionState`, typed by this route's declaration. */
+   * as the global `useRouteActionState`, typed by this route's declaration. */
   useActionState<Name extends ActionNames<Id>>(name: Name): {
     run(input: ActionPayload<Id, Name>): Promise<{ data: ActionData<Id, Name>; error: Error | null }>;
     isPending: boolean;
