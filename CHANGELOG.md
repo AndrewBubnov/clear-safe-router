@@ -2,6 +2,20 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 2.0.0
+
+### Changed (breaking)
+
+- **The global `useActionState` hook is `useRouteActionState` now.** The
+  rename shipped in 1.3.11 — a patch, which undersold a breaking change
+  under semver; this release formalizes it as the major it should have
+  been. There are no other breaking changes and no functional changes
+  beyond 1.3.11. Update imports from `clear-safe-router`:
+  `useActionState(...)` → `useRouteActionState(...)` (or the route
+  object's `useActionState` method, which is unchanged — as an object
+  member it never collided with the React 19 hook of the same name).
+  `useAction` and `useSubmitAction` keep their names.
+
 ## 1.3.11
 
 ### Changed
