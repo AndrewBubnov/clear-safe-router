@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { memo } from 'react';
 import { lazy } from '../../src/index';
 import { navigate, prefetch, resetRouterState, setRouterConfig } from '../../src/core/actions';
 import { cache } from '../../src/core/state';
@@ -81,6 +82,39 @@ describe('prefetch parity (original prefetch.test.ts)', () => {
 
     await prefetch('/lazy');
 
+    expect(importFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('preloads a lazy PARENT chunk when the leaf is static', async () => {
+    const importFn = vi.fn(async () => ({ default: () => null }));
+    const parent = node('/admin', '/admin', { component: lazy(importFn) }, [
+      node('/admin/users', '/admin/users', { component: () => null }),
+    ]);
+    setRouterConfig(root([parent]));
+
+    await prefetch('/admin/users');
+
+    expect(importFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('preloads a memo-wrapped lazy chunk', async () => {
+    const importFn = vi.fn(async () => ({ default: () => null }));
+    const component = memo(lazy(importFn) as never) as never;
+    setRouterConfig(root([node('/wrapped', '/wrapped', { component })]));
+
+    await prefetch('/wrapped');
+
+    expect(importFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows a chunk load failure during prefetch warming', async () => {
+    const importFn = vi.fn(async () => { throw new Error('chunk gone'); });
+    const component = lazy(importFn);
+    setRouterConfig(root([node('/lazy', '/lazy', { component })]));
+
+    // Best-effort warming: prefetch resolves and no unhandled rejection
+    // escapes (Vitest fails the run on unhandled rejections).
+    await prefetch('/lazy');
     expect(importFn).toHaveBeenCalledTimes(1);
   });
 

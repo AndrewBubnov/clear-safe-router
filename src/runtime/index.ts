@@ -54,10 +54,27 @@ if (
 // Pure config wiring, not environment detection: the adapter prefetch hook
 // must be present before any Link/prefetch call, including tests that drive
 // `routerRuntime.prefetch` without rendering `<Router>`.
+/** The lazy definition behind a route component: the definition itself, or
+ * the inner definition of a memo(...) wrap — the same shapes resolveComponent
+ * unwraps at render time. Plain React.lazy/memo components have no importFn
+ * to warm and return undefined. */
+const lazyDefinitionOf = (component: unknown): LazyModule | undefined => {
+  if (!component || typeof component !== 'object') return undefined;
+  if (LAZY_MARKER in component) return component as LazyModule;
+  const inner = (component as { type?: unknown }).type;
+  if (inner && typeof inner === 'object' && LAZY_MARKER in inner) return inner as LazyModule;
+  return undefined;
+};
+// Warm every matched route's chunk, not just the leaf: a lazy layout's chunk
+// is needed to render the static leaf below it. Warming is best-effort - a
+// failed chunk load surfaces again (and retries) on the real navigation, so
+// the rejection is swallowed here instead of escaping as unhandled.
 const warmLazyChunks = ((matches: RouteMatch[]) => {
-  const leafComponent = (matches.at(-1)?.route.options as { component?: unknown }).component;
-  if (leafComponent && typeof leafComponent === 'object' && LAZY_MARKER in leafComponent)
-    void (leafComponent as LazyModule).importFn();
+  for (const match of matches) {
+    const component = (match.route.options as { component?: unknown }).component;
+    const definition = lazyDefinitionOf(component);
+    if (definition) void definition.importFn().catch(() => {});
+  }
 }) as ((matches: RouteMatch[]) => void) & { __warmsLazyChunks?: true };
 warmLazyChunks.__warmsLazyChunks = true;
 // Chain instead of assign: a host that configured its own `onPrefetch` before
