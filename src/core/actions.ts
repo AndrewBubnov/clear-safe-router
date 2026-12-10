@@ -38,6 +38,7 @@ import {
   SUPERSEDED,
 } from "./cache";
 import {
+  flatten,
   formatSearch,
   matchRoutes,
   rawSearchParams,
@@ -58,17 +59,32 @@ import { captureScroll } from "./scroll";
 import { routerConfig } from "./config";
 import { getRouterEnv } from "./env";
 
-const findRouteNode = (
-  node: RouteNode | undefined,
-  id: string,
-): RouteNode | undefined => {
-  if (!node) return undefined;
-  if (node.id === id) return node;
-  for (const child of node.children) {
-    const found = findRouteNode(child, id);
-    if (found) return found;
+// Route lookup by id used to be a DFS over the whole tree, called up to
+// three times per resolveRouteId and again per serializeRouteSearch — i.e.
+// on every Link render with a search object and every useRouteData call.
+// Index ids once per registered tree (WeakMap keyed by the tree object, so a
+// newly registered tree reindexes and stale trees are collected). First
+// occurrence wins, matching the old DFS result for duplicate ids.
+const routeIndexCache = new WeakMap<RouteNode, Map<string, RouteNode>>();
+const routeIndexOf = (root: RouteNode | undefined): Map<string, RouteNode> | undefined => {
+  if (!root) return undefined;
+  let index = routeIndexCache.get(root);
+  if (!index) {
+    index = new Map();
+    for (const { route } of flatten(root).routes)
+      if (!index.has(route.id)) index.set(route.id, route);
+    routeIndexCache.set(root, index);
   }
-  return undefined;
+  return index;
+};
+/** The route node behind an id after trailing-slash canonicalization
+ * (exact spelling first, then the slashed/bare variants). */
+const resolveRouteNode = (id: string): RouteNode | undefined => {
+  const index = routeIndexOf(routesRef.current);
+  if (!index) return undefined;
+  const slashed = id.endsWith("/") ? id : `${id}/`;
+  const bare = id !== "/" && id.endsWith("/") ? id.replace(/\/+$/, "") || "/" : undefined;
+  return index.get(id) ?? (slashed !== id ? index.get(slashed) : undefined) ?? (bare ? index.get(bare) : undefined);
 };
 // `parse({})` is memoized per schema object: Link renders on every keystroke
 // and the defaults don't change while the schema object is alive. WeakMap —
@@ -79,14 +95,8 @@ const schemaDefaults = new WeakMap<object, Record<string, unknown>>();
  * generated with a trailing-slash id (`/tasks/`), while callers naturally
  * write `getRoute('/tasks')` — same canonicalization rule `invalidate()`
  * already applies to path targets. */
-export const resolveRouteId = (id: string): string | undefined => {
-  if (findRouteNode(routesRef.current, id)) return id;
-  const slashed = id.endsWith("/") ? id : `${id}/`;
-  if (slashed !== id && findRouteNode(routesRef.current, slashed)) return slashed;
-  const bare = id !== "/" && id.endsWith("/") ? id.replace(/\/+$/, "") || "/" : undefined;
-  if (bare && findRouteNode(routesRef.current, bare)) return bare;
-  return undefined;
-};
+export const resolveRouteId = (id: string): string | undefined =>
+  resolveRouteNode(id)?.id;
 
 const defaultsFor = (schema: { parse(raw: never): unknown }): Record<string, unknown> => {
   let defaults = schemaDefaults.get(schema);
@@ -107,8 +117,7 @@ export const serializeRouteSearch = (
   id: string,
   search: unknown,
 ): string | null => {
-  const schema = findRouteNode(routesRef.current, resolveRouteId(id) ?? id)?.options
-    .validateSearch;
+  const schema = resolveRouteNode(id)?.options.validateSearch;
   if (!schema) return null;
   const defaults = defaultsFor(schema as { parse(raw: never): unknown });
   const partial =
