@@ -13,5 +13,13 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx', 'tests/integration/**/*.test.tsx'],
+    coverage: {
+      provider: 'v8',
+      // Library sources only, including files no test imports yet: an honest
+      // denominator is the point of the report (uncovered files show as 0%).
+      include: ['src/**/*.{ts,tsx}'],
+      all: true,
+      reporter: ['text-summary', 'html'],
+    },
   },
 });
