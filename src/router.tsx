@@ -30,22 +30,22 @@ export const Router = ({
   pendingFallback,
   errorFallback,
   maxCacheSize,
-  isAnimated = false,
+  isAnimated,
   animationDuration,
   defaultRetry,
   defaultStaleTime,
   defaultExternalCache,
-  defaultPrefetch = "hover",
-  defaultHoverPrefetchDelay = 150,
-  defaultMinLoaderDuration = 0,
+  defaultPrefetch,
+  defaultHoverPrefetchDelay,
+  defaultMinLoaderDuration,
   errorBoundary: ErrorBoundary,
   defaultBeforeLoad,
   defaultAfterLoad,
-  defaultScrollRestorationBehavior = "auto",
-  revalidateOnFocus = false,
-  revalidateOnReconnect = false,
+  defaultScrollRestorationBehavior,
+  revalidateOnFocus,
+  revalidateOnReconnect,
   context,
-  enableCacheSnapshot = false,
+  enableCacheSnapshot,
 }: RouterProps) => {
   const state = useRouterSnapshot();
   // Router configuration is applied in effects (never during render). The config
@@ -53,23 +53,33 @@ export const Router = ({
   useEffect(() => {
     setRouterConfig(routes, maxCacheSize);
   }, [routes, maxCacheSize]);
+  // Config props intentionally carry no destructured defaults and undefined
+  // values are filtered out below: an absent prop leaves host configuration
+  // (applied via configureRouter before mount) and the core defaults intact.
+  // Only explicitly passed props override the host. (configureRouter itself
+  // keeps Object.assign semantics: an explicit `undefined` there still resets
+  // a key, which callers/tests rely on to clear hooks.)
   useEffect(() => {
-    configureRouter({
-      isAnimated,
-      animationDuration,
-      defaultRetry,
-      defaultStaleTime,
-      defaultExternalCache,
-      defaultPrefetch,
-      defaultHoverPrefetchDelay,
-      defaultMinLoaderDuration,
-      defaultBeforeLoad,
-      defaultAfterLoad,
-      defaultScrollRestorationBehavior,
-      revalidateOnFocus,
-      revalidateOnReconnect,
-      enableCacheSnapshot,
-    });
+    configureRouter(
+      Object.fromEntries(
+        Object.entries({
+          isAnimated,
+          animationDuration,
+          defaultRetry,
+          defaultStaleTime,
+          defaultExternalCache,
+          defaultPrefetch,
+          defaultHoverPrefetchDelay,
+          defaultMinLoaderDuration,
+          defaultBeforeLoad,
+          defaultAfterLoad,
+          defaultScrollRestorationBehavior,
+          revalidateOnFocus,
+          revalidateOnReconnect,
+          enableCacheSnapshot,
+        }).filter(([, value]) => value !== undefined),
+      ) as Partial<typeof routerConfig>,
+    );
     // Only re-apply when a prop actually changes; running after every render
     // would overwrite host config (e.g. a `configureRouter` call made between
     // renders) with the same values for no reason.
@@ -90,7 +100,7 @@ export const Router = ({
     enableCacheSnapshot,
   ]);
   useEffect(() => {
-    if (enableCacheSnapshot) syncCacheSnapshot();
+    if (enableCacheSnapshot ?? routerConfig.enableCacheSnapshot) syncCacheSnapshot();
   }, [enableCacheSnapshot]);
   useEffect(() => {
     if (context) mergeContext(context);
