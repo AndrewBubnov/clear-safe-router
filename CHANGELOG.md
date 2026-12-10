@@ -2,6 +2,19 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.0.2
+
+### Documentation
+
+- **The agent skill now documents `useRouteActionState`.** The shipped
+  skill described only the form hook (`useSubmitAction`); the programmatic
+  stateful variant was not mentioned anywhere, which sent a comparison
+  agent to import a same-named hook from `react` instead. The feature map
+  and the actions reference now cover it — import source, latest-attempt
+  state mirroring, and a one-line note that before 1.3.11 the global hook
+  shared React 19's `useActionState` name (the collision the rename
+  removed). The route-object method `Route.useActionState` keeps its name.
+
 ## 3.0.1
 
 ### Fixed
