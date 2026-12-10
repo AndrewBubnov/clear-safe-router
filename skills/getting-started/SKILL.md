@@ -131,7 +131,11 @@ The whole surface, one line each — details live in the references (load by
   mounted either, so a layout sees its own loader data only after it commits.
   Errors always replace content with `errorFallback`; with neither the route's
   nor the router's `errorFallback` set, a built-in `<p role="alert">` shows
-  the message — a failed loader is never a silent empty page. The built-in
+  the message — a failed loader is never a silent empty page. Consequently a
+  route component never mounts when its own loader/guard failed, so reading
+  `loaderError` there is dead code (the trap for CRR migrants): handle failures
+  in `errorFallback` (it receives `error` as a prop), or read them from a
+  layout / via `read()`. The built-in
   fallback is deliberately text-only (no retry button, no translatable
   copy); a retry affordance is an app-level `errorFallback` whose button
   calls `invalidate()` (the `useInvalidate()` hook inside components) — it

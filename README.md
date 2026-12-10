@@ -1011,6 +1011,8 @@ Every route's API exposes its own loader failures — typed per route, no depth 
 const { loaderError, beforeLoadError } = Route.useErrors();
 ```
 
+**Where this can actually be read:** when a route's own loader or `beforeLoad` fails, the route component is not rendered at all — its `errorFallback` (or the router-level / built-in fallback) replaces it. Reading `loaderError` inside that component is therefore dead code. Read failures where something still mounts: in the route's `errorFallback` (which also receives `error` as a prop), in a layout (layouts still render around the error view), or imperatively via `getRoute(id).read()`.
+
 The same is available imperatively via `getRoute(id).useErrors()`. There is deliberately no global `useParams()`/`useLoaderState()`: inside the route tree every component reads its own level through `Route.*`, which is always typed and always the route you meant.
 
 ### `useLocation()`
