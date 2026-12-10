@@ -793,6 +793,8 @@ Route-level `retry` overrides `defaultRetry` on the `<Router>`. Retry is applied
 
 `beforeLoad` runs for every matched route on the chain, parent first — so a guard declared on a section route covers all URLs under it. `redirect` aborts the rest of the hook body and the rest of the chain (including all loaders) and loads the target location instead (replacing the history entry). Redirect chains are capped at 10 hops; a guard that keeps redirecting (a loop) fails the navigation with an error on that route instead of hanging:
 
+There is **no standalone `redirect` export** from the package root (unlike TanStack Router's throwable helper) — `redirect` is passed to `beforeLoad` in its args, and calling it is what throws. `import { redirect } from 'clear-safe-router'` fails with TS2305; destructure it from the hook arguments instead.
+
 ```tsx
 // src/routes/admin/route.tsx — protects every URL under /admin
 export const Route = createFileRoute('/admin')({

@@ -86,7 +86,9 @@ The whole surface, one line each — details live in the references (load by
 - **Search params** — `useSearchParams()`; every combination is a cached
   navigation (see the dedicated reference — the data-table pattern).
 - **Guards & hooks** — `beforeLoad` (redirect, signal), `afterLoad`,
-  `defaultBeforeLoad`.
+  `defaultBeforeLoad`. `redirect` is a `beforeLoad` *argument* — there is no
+  standalone `redirect` export from the root (TS2305 if imported), unlike
+  TanStack's throwable helper.
 - **Blocking** — `useBlocker` for dirty forms: charged → blocked →
   `proceed()`/`reset()`. The most recently mounted hook owns the claim;
   ownership transfers to the next mounted hook when it unmounts.
