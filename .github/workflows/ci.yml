@@ -32,6 +32,8 @@ jobs:
         run: npx vitest run
       - name: Library and app build
         run: npm run build
+      - name: Smoke-pack the library tarball
+        run: npm run smoke-pack
 
   e2e:
     name: E2E (Playwright, Chromium)
