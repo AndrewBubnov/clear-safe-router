@@ -1,7 +1,7 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
-import { Outlet, Router, useRouteActionState } from '../../src/index';
+import { Outlet, Router, useRouteActionState, useSubmitAction } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -102,5 +102,122 @@ describe('useRouteActionState', () => {
     renderAt('/items', tree);
     await act(async () => { screen.getByRole('button').click(); });
     expect(screen.getByRole('button').textContent).toContain('error:Action "missing" is not');
+  });
+
+  it('mirrors only the latest attempt when runs race', async () => {
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const Caller = () => {
+      const { run, isPending, data } = useRouteActionState('race');
+      return (
+        <>
+          <button data-testid="first" onClick={() => { void run({ x: 1 }); }}>first</button>
+          <button data-testid="second" onClick={() => { void run({ x: 2 }); }}>second</button>
+          <p>pending:{String(isPending)}|data:{data ? String(data) : 'none'}</p>
+        </>
+      );
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({
+          race: async (data: Record<string, unknown>) => {
+            if (data.x === 1) { await gate; return 'first-result'; }
+            return 'second-result';
+          },
+        }),
+        component: () => <Caller />,
+      }),
+    ]);
+    renderAt('/items', tree);
+    await act(async () => { screen.getByTestId('first').click(); });
+    await act(async () => { screen.getByTestId('second').click(); });
+    await waitFor(() => expect(screen.getByText(/pending:/).textContent).toContain('data:second-result'));
+    expect(screen.getByText(/pending:/).textContent).toContain('pending:false');
+
+    // The slow first attempt finishes last: it must not overwrite the state
+    // of the latest attempt (its own caller still receives its result).
+    await act(async () => { releaseFirst(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(screen.getByText(/pending:/).textContent).toContain('data:second-result');
+  });
+});
+
+describe('useSubmitAction callback and race handling', () => {
+  it('a throwing onSuccess does not turn a successful action into an error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Caller = () => {
+      const { submit, data, error, isSubmitting } = useSubmitAction('save', {
+        onSuccess: () => { throw new Error('analytics down'); },
+      });
+      return <button onClick={() => { void submit({}); }}>data:{data ? String(data) : 'none'}|error:{error ? 'yes' : 'no'}|busy:{String(isSubmitting)}</button>;
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({ save: async () => 'ok' }),
+        component: () => <Caller />,
+      }),
+    ]);
+    renderAt('/items', tree);
+    await act(async () => { screen.getByRole('button').click(); });
+    await waitFor(() => expect(screen.getByRole('button').textContent).toContain('data:ok'));
+    expect(screen.getByRole('button').textContent).toContain('error:no');
+    expect(screen.getByRole('button').textContent).toContain('busy:false');
+  });
+
+  it('a throwing onError does not reject the submit promise', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let resolved: { data: unknown; error: Error | null } | undefined;
+    const Caller = () => {
+      const { submit, error } = useSubmitAction('boom', {
+        onError: () => { throw new Error('tracker down'); },
+      });
+      return <button onClick={() => { void submit({}).then(r => { resolved = r; }); }}>error:{error ? error.message : 'no'}</button>;
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({ boom: async () => { throw new Error('exploded'); } }),
+        component: () => <Caller />,
+      }),
+    ]);
+    renderAt('/items', tree);
+    await act(async () => { screen.getByRole('button').click(); });
+    await waitFor(() => expect(resolved).not.toBeUndefined());
+    expect(resolved!.error?.message).toBe('exploded');
+    expect(screen.getByRole('button').textContent).toContain('error:exploded');
+  });
+
+  it('mirrors only the latest attempt when submits race', async () => {
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const Caller = () => {
+      const { submit, data, isSubmitting } = useSubmitAction('race');
+      return (
+        <>
+          <button data-testid="first" onClick={() => { void submit({ x: 1 }); }}>first</button>
+          <button data-testid="second" onClick={() => { void submit({ x: 2 }); }}>second</button>
+          <p>busy:{String(isSubmitting)}|data:{data ? String(data) : 'none'}</p>
+        </>
+      );
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({
+          race: async (data: Record<string, unknown>) => {
+            if (data.x === 1) { await gate; return 'first-result'; }
+            return 'second-result';
+          },
+        }),
+        component: () => <Caller />,
+      }),
+    ]);
+    renderAt('/items', tree);
+    await act(async () => { screen.getByTestId('first').click(); });
+    await act(async () => { screen.getByTestId('second').click(); });
+    await waitFor(() => expect(screen.getByText(/busy:/).textContent).toContain('data:second-result'));
+
+    await act(async () => { releaseFirst(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(screen.getByText(/busy:/).textContent).toContain('data:second-result');
+    expect(screen.getByText(/busy:/).textContent).toContain('busy:false');
   });
 });

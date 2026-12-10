@@ -66,23 +66,29 @@ export const useRouteActionState = (name: string) => {
   const [isPending, setIsPending] = useState(false);
   const [data, setData] = useState<unknown>(undefined);
   const [error, setError] = useState<Error | null>(null);
+  // State mirrors the LATEST attempt (see the docstring above): a slow first
+  // run finishing after a fast second one must not overwrite its result or
+  // flip isPending. Each caller still receives its own attempt's outcome.
+  const attemptRef = useRef(0);
   const run = useCallback(
     async (input: Record<string, unknown>) => {
+      const attempt = ++attemptRef.current;
+      const isCurrent = () => attemptRef.current === attempt;
       setIsPending(true);
       setError(null);
       try {
         const result = await submitRouteAction(name, input);
-        setData(result);
+        if (isCurrent()) setData(result);
         return { data: result, error: null as Error | null };
       } catch (submitError) {
         const normalized =
           submitError instanceof Error
             ? submitError
             : new Error(String(submitError));
-        setError(normalized);
+        if (isCurrent()) setError(normalized);
         return { data: null, error: normalized };
       } finally {
-        setIsPending(false);
+        if (isCurrent()) setIsPending(false);
       }
     },
     [name],
@@ -219,25 +225,46 @@ export const useSubmitAction = (
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [data, setData] = useState<unknown>(undefined);
   const [error, setError] = useState<Error | null>(null);
+  // Same latest-attempt mirroring as useRouteActionState: a slow earlier
+  // submit finishing after a faster later one must not overwrite its state.
+  const attemptRef = useRef(0);
   const submit = async (input: Record<string, unknown>) => {
+    const attempt = ++attemptRef.current;
+    const isCurrent = () => attemptRef.current === attempt;
     setIsSubmitting(true);
     setError(null);
+    let result: unknown;
     try {
-      const result = await submitRouteAction(name, input);
-      setData(result);
-      options.onSuccess?.(result);
-      return { data: result, error: null as Error | null };
+      result = await submitRouteAction(name, input);
     } catch (submitError) {
       const normalized =
         submitError instanceof Error
           ? submitError
           : new Error(String(submitError));
-      setError(normalized);
-      options.onError?.(normalized);
+      if (isCurrent()) {
+        setError(normalized);
+        setIsSubmitting(false);
+      }
+      // User callbacks are not the action: a throwing onError must not turn
+      // the { data, error } resolution into a rejection.
+      try {
+        options.onError?.(normalized);
+      } catch (callbackError) {
+        console.error("[clear-safe-router] useSubmitAction onError failed:", callbackError);
+      }
       return { data: null, error: normalized };
-    } finally {
-      setIsSubmitting(false);
     }
+    if (isCurrent()) setData(result);
+    // Outside the action try/catch: a throwing onSuccess (e.g. analytics)
+    // must not be misreported as an action error or skip the autoReset that
+    // onSubmit derives from this result.
+    try {
+      options.onSuccess?.(result);
+    } catch (callbackError) {
+      console.error("[clear-safe-router] useSubmitAction onSuccess failed:", callbackError);
+    }
+    if (isCurrent()) setIsSubmitting(false);
+    return { data: result, error: null as Error | null };
   };
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
