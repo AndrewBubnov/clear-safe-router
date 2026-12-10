@@ -18,7 +18,16 @@ export const create = <T>(initialState: T): Store<T> => {
     const nextState = typeof action === 'function' ? (action as (prev: T) => T)(state) : action;
     if (!Object.is(state, nextState)) {
       state = nextState;
-      subscribers.forEach(listener => listener(state, prevState));
+      // Isolate subscribers: one throwing listener must not stop the
+      // remaining notifications or propagate into the setState caller
+      // (several write paths run before their try/catch).
+      subscribers.forEach(listener => {
+        try {
+          listener(state, prevState);
+        } catch (error) {
+          console.error("[clear-safe-router] store subscriber failed:", error);
+        }
+      });
     }
   };
 

@@ -92,7 +92,16 @@ export const syncCacheSnapshot = () =>
 export const emit = () => {
   if (routerConfig.enableCacheSnapshot)
     cacheSnapshotStore.setState(buildCacheSnapshot());
-  listeners.forEach((listener) => listener());
+  // Isolate subscribers: one throwing listener must not stop the remaining
+  // notifications or propagate into whatever operation emitted (navigation,
+  // loader start/finish, polling) and poison its bookkeeping.
+  listeners.forEach((listener) => {
+    try {
+      listener();
+    } catch (error) {
+      console.error("[clear-safe-router] snapshot subscriber failed:", error);
+    }
+  });
 };
 /** A flight superseded by a newer load (a navigation aborting a background
  * refetch, or a cache reset) resolves to this sentinel instead of a value:
@@ -221,7 +230,9 @@ export const runLoader = (
     once: true,
   });
   flights.set(key, flight);
-  emit();
+  // Assign the real promise BEFORE emitting: emit notifies subscribers while
+  // the flight is registered, and anything reading flights.get(key).promise
+  // (invalidate awaiting it, deduped loads) must never see the placeholder.
   flight.promise = work(flight.controller.signal).finally(() => {
     signal.removeEventListener("abort", onAbort);
     flight.controller.signal.removeEventListener("abort", onFlightAbort);
@@ -234,6 +245,7 @@ export const runLoader = (
       emit();
     }
   });
+  emit();
   return flight.promise;
 };
 export const isCacheFresh = isFresh;
