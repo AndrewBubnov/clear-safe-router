@@ -2,7 +2,7 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## Unreleased
+## 3.0.0
 
 ### Changed
 
