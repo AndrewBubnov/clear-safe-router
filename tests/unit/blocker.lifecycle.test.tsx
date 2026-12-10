@@ -85,4 +85,43 @@ describe('useBlocker lifecycle', () => {
     expect(blockedTargetStore.getState()).toMatchObject({ pathname: '/', search: '?page=2' });
     expect(window.location.search).toBe('');
   });
+
+  it('a re-rendered clean hook does not steal ownership from a dirty owner', async () => {
+    const tree = root([
+      node('/', '/', { component: () => <p>home</p> }),
+      node('/away', '/away', { component: () => <p>away</p> }),
+    ]);
+    renderAt('/', tree);
+    await screen.findByText('home');
+    // Clean hook mounts first, dirty hook second (and therefore owns).
+    const clean = renderHook(() => useBlocker(() => false));
+    const dirty = renderHook(() => useBlocker(() => true));
+    await waitFor(() => expect(blockerStateStore.getState()).toBe('charged'));
+
+    // Re-rendering the clean hook must not steal ownership: the dirty owner
+    // still governs the global state.
+    clean.rerender();
+    expect(blockerStateStore.getState()).toBe('charged');
+
+    // When the dirty owner unmounts, the claim is released — navigation must
+    // not stay stuck in `charged` with only the clean hook alive.
+    dirty.unmount();
+    expect(blockerStateStore.getState()).toBe('unblocked');
+    await act(async () => { await routerRuntime.navigate('/away'); });
+    expect(window.location.pathname).toBe('/away');
+  });
+
+  it('transfers ownership to the remaining dirty hook when the owner unmounts', async () => {
+    const tree = root([node('/', '/', { component: () => <p>home</p> })]);
+    renderAt('/', tree);
+    await screen.findByText('home');
+    renderHook(() => useBlocker(() => true));
+    const second = renderHook(() => useBlocker(() => true));
+    await waitFor(() => expect(blockerStateStore.getState()).toBe('charged'));
+
+    // The second (owning) hook unmounts: the still-mounted dirty first hook
+    // takes over and re-charges instead of leaving navigation unblocked.
+    second.unmount();
+    await waitFor(() => expect(blockerStateStore.getState()).toBe('charged'));
+  });
 });

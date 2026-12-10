@@ -125,6 +125,11 @@ export const useSearchParams = () => {
 export const useRestoreScroll = () => restoreScrollNow;
 let blockerOwnerSeq = 0;
 let blockerOwner = -1;
+/** Mounted useBlocker instances in mount order (a Set preserves insertion
+ * order). The most recently mounted ALIVE hook owns the global charged
+ * state; ownership is claimed at mount and transferred on unmount — never
+ * on re-render, so a non-owner re-render cannot steal it. */
+const mountedBlockers = new Set<number>();
 
 export const useBlocker = (
   blockerFn: (args: {
@@ -138,54 +143,51 @@ export const useBlocker = (
   const location = useLocation();
   const { context } = useRouterContext();
   // The blocker function runs in an effect (never during render) and the global
-  // charged state is owned by the most recently mounted hook: when that hook
-  // unmounts while charged, it releases the blocker so navigation is not stuck.
+  // charged state is owned by the most recently mounted alive hook: when that
+  // hook unmounts while charged, it releases the blocker (and hands ownership
+  // to the next hook) so navigation is not stuck.
   const fnRef = useRef(blockerFn);
   fnRef.current = blockerFn;
-  const armedRef = useRef<boolean | null>(null);
-  const unmountedRef = useRef(false);
-  // Declared before the decision effect so its layout cleanup runs first on unmount.
-  // The setup reset matters for React StrictMode, whose simulated unmount/remount
-  // would otherwise leave unmountedRef stuck at true in development.
-  useLayoutEffect(() => {
-    unmountedRef.current = false;
-    return () => {
-      unmountedRef.current = true;
-    };
-  }, []);
-  // Runs after every commit so arbitrary closure state (form dirtiness, context…)
-  // stays reactive, but never inside render. Ownership is fixed at MOUNT order,
-  // not per-render: a deps-less effect would re-run on every commit of either
-  // blocker and flip ownership to whichever hook rendered last (a re-render of
-  // a non-owner would steal it, leaving the true owner unable to release).
-  // The most recently mounted hook owns the global charged state; when it
-  // unmounts while charged, it releases the blocker so navigation is not stuck.
   const ownerIdRef = useRef(-1);
   if (ownerIdRef.current === -1) ownerIdRef.current = ++blockerOwnerSeq;
+  // Ownership is claimed at MOUNT and transferred at unmount, never on
+  // re-render: a deps-less decision effect that claimed ownership on every
+  // commit let whichever hook rendered last steal it, after which the true
+  // owner's unmount cleanup no longer released the state (stuck `charged`)
+  // or the thief's clean decision silently disarmed a dirty owner.
   useLayoutEffect(() => {
     const ownerId = ownerIdRef.current;
+    mountedBlockers.add(ownerId);
     blockerOwner = ownerId;
-    const shouldBlock = !!fnRef.current({ location, nextLocation, context });
-    if (armedRef.current !== shouldBlock) {
-      armedRef.current = shouldBlock;
-      // A re-run triggered by the block itself (nextLocation set) must not
-      // overwrite the 'blocked' status.
-      if (blockerStateStore.getState() !== "blocked")
-        setBlockerStatus(shouldBlock ? "charged" : "unblocked");
-    }
     return () => {
+      mountedBlockers.delete(ownerId);
       if (blockerOwner !== ownerId) return;
-      blockerOwner = -1;
-      if (!unmountedRef.current) return;
-      armedRef.current = null;
+      blockerOwner = [...mountedBlockers].at(-1) ?? -1;
       // Release both states: a hook that unmounts mid-block ('blocked') leaves
-      // nobody able to proceed(), so the pending target is dropped too.
+      // nobody able to proceed(), so the pending target is dropped too. The
+      // state change re-renders the new owner, whose decision effect below
+      // re-charges if it is dirty.
       const state = blockerStateStore.getState();
       if (state === "charged" || state === "blocked") {
         blockerStateStore.setState("unblocked");
         blockedTargetStore.setState(null);
       }
     };
+  }, []);
+  // Runs after every commit so arbitrary closure state (form dirtiness, context…)
+  // stays reactive, but never inside render. Only the owner decides; the
+  // decision is converged onto the global state on every commit (not just on
+  // change), which is what lets a hook that just inherited ownership
+  // re-charge after the previous owner's unmount released the state.
+  useLayoutEffect(() => {
+    if (blockerOwner !== ownerIdRef.current) return;
+    const shouldBlock = !!fnRef.current({ location, nextLocation, context });
+    const state = blockerStateStore.getState();
+    // A re-run triggered by the block itself (nextLocation set) must not
+    // overwrite the 'blocked' status.
+    if (state === "blocked") return;
+    if (shouldBlock && state !== "charged") setBlockerStatus("charged");
+    else if (!shouldBlock && state !== "unblocked") setBlockerStatus("unblocked");
   });
   const process = async () => {
     if (!nextLocation) return;
