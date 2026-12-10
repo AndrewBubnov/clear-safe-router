@@ -125,7 +125,6 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
     onMouseEnterProp?.(event);
     if (!resolved || resolveStrategy() !== 'hover') return;
     const delay = hoverPrefetchDelay ?? routerConfig.defaultHoverPrefetchDelay;
-    if (!delay) return;
     if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current);
     hoverTimeout.current = window.setTimeout(() => { void routerRuntime.prefetch(targetPath); }, delay);
   };

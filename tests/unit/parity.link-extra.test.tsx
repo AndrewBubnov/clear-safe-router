@@ -216,6 +216,26 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     expect(loader).not.toHaveBeenCalled();
   });
 
+  it('prefetches immediately when hoverPrefetchDelay is 0', async () => {
+    const loader = vi.fn(async () => 'about data');
+    const tree = root([
+      node('/', '/', {
+        component: () => (
+          <>
+            <h1>Home</h1>
+            <RawLink to="/about" prefetch="hover" hoverPrefetchDelay={0} data-testid="about">About</RawLink>
+          </>
+        ),
+      }),
+      node('/about', '/about', { loader, component: () => <p>About page</p> }),
+    ]);
+    renderAt('/', tree);
+    await screen.findByText('Home');
+
+    fireEvent.mouseEnter(screen.getByTestId('about'));
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+  });
+
   it('does not intercept modified clicks or links that open elsewhere/download', async () => {
     const tree = root([
       node('/', '/', {
