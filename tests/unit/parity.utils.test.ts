@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSearch, interpolate, isParamSegment, isSameLocation, isVerticalScroll, matchRoutes, matchSegments, matchesPath, sleep, splitLocation } from '../../src/core/match';
+import { canonicalSearch, formatSearch, interpolate, isParamSegment, isSameLocation, isVerticalScroll, matchRoutes, matchSegments, matchesPath, sleep, splitLocation } from '../../src/core/match';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -166,6 +166,16 @@ describe('isSameLocation', () => {
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=2' })).toBe(true);
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=3' })).toBe(false);
     expect(isSameLocation({ pathname: '/x', search: '?a' }, { pathname: '/x', search: '?a=' })).toBe(true);
+  });
+});
+
+describe('canonicalSearch', () => {
+  it('sorts by name then value, repeatedly and for multi-value keys', () => {
+    expect(canonicalSearch('?b=2&a=1')).toBe('?a=1&b=2');
+    expect(canonicalSearch('?b=2&a=1')).toBe('?a=1&b=2');
+    expect(canonicalSearch('?tag=b&tag=a&x=1')).toBe('?tag=a&tag=b&x=1');
+    expect(canonicalSearch('')).toBe('');
+    expect(canonicalSearch('?')).toBe('');
   });
 });
 
