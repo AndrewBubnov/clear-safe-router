@@ -2,6 +2,124 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## Unreleased
+
+### Changed
+
+- **`<Router>` config props are applied only when passed.** Every prop —
+  including destructured defaults and `undefined` for absent props — used
+  to be written through `configureRouter` on mount, clobbering host
+  configuration applied before mount (a pre-mount
+  `configureRouter({ defaultPrefetch: 'none' })` came back as `'hover'`).
+  Absent props now leave the current configuration untouched.
+  **Removing a prop later does not restore its default** — the previously
+  applied value stays in effect; pass the desired value explicitly to
+  change it back.
+- **Route-tree registration is by object identity.** Matching and route-id
+  lookup now compile per-tree tables (match candidates, id index) keyed by
+  the tree object passed to `<Router routes>` / `setRouterConfig`. Passing
+  a new tree object re-registers and recompiles; **mutating the registered
+  tree in place is no longer picked up** until a new tree object is
+  registered. Generated trees — the normal path — are unaffected.
+
+### Fixed
+
+- **`Link` now forwards `target` and `download`** to the rendered anchor
+  (and to custom `as` renderers via `ElementProps`). They were consumed to
+  skip SPA navigation but never rendered, so `target="_blank"` opened in
+  the same tab and `download` navigated instead of downloading.
+- **An unresolvable `Link` no longer prefetches the root index.** The
+  render-prefetch effect ran for a disabled link with an unresolvable
+  target, prefetching the empty path — the index route's guards/loaders.
+- **`hoverPrefetchDelay={0}` now means immediate**, not disabled: any falsy
+  delay used to skip hover prefetch entirely. A pending hover timer also
+  survives parent re-renders now (its cleanup depended on the resolved
+  target object rebuilt every render, and no new `mouseenter` would ever
+  re-arm it).
+- **A failed lazy chunk load is retried on the next mount** instead of
+  being cached forever: React.lazy caches the rejection inside the lazy
+  component, so one transient network error or stale deploy hash made the
+  route unrecoverable until a full page reload. The cache entry is now
+  evicted on rejection, and a chunk module without a valid default export
+  fails through the same path with an explicit error.
+- **Prefetch chunk warming covers every matched route**, not just the
+  leaf: a lazy layout above a static leaf now warms, `memo(lazy(...))`
+  routes are unwrapped the same way rendering unwraps them, and a failed
+  warming import is swallowed (best-effort) instead of escaping as an
+  unhandled rejection.
+- **A throwing subscriber can no longer poison navigation or loader
+  flights.** Snapshot and store listeners are invoked in isolation; a
+  throwing listener is logged and the remaining notifications still run.
+  Loader flights also assign their real promise before emitting, so no
+  reader can observe the placeholder promise a throwing listener used to
+  strand in the flight map.
+- **A superseded navigation's guards and loaders no longer write global
+  state.** A slow `beforeLoad` that ignores its `AbortSignal` could call
+  `setContext` into the live context after a newer navigation committed,
+  and its late failure landed in the global error maps. Context and
+  error-map writes are now gated on the navigation still being current.
+- **Polling no longer publishes superseded results as route data.** A slow
+  polling loader superseded by a navigation to the same canonical location
+  resolved to an internal sentinel that polling then wrote into the
+  snapshot and data store in place of the fresh value.
+- **A late `afterLoad` can no longer stop the new route's polling or
+  schedule garbage collection against its entries.** The scheduling tail
+  after `afterLoad` hooks now re-checks that its navigation is still the
+  current one.
+- **`useBlocker` ownership is claimed at mount and transferred on
+  unmount**, instead of belonging to whichever hook rendered last. A
+  re-rendered hook could steal ownership and leave navigation stuck in
+  `charged`/`blocked` with the true owner unable to release it, or a clean
+  hook could silently disarm a dirty owner. When the owner unmounts, the
+  most recently mounted remaining hook takes over and re-evaluates.
+- **`RouteOutlet` no longer calls hooks conditionally.** It returned early
+  before its hooks when its match disappeared, changing the hook count
+  between renders on the same instance (latent crash); all hooks now run
+  unconditionally before the no-match return.
+- **`useRouteActionState` / `useSubmitAction` mirror only the latest
+  attempt, and user callbacks are detached from action errors.** A slow
+  first submit finishing after a fast second one no longer overwrites its
+  state or pending flag; a throwing `onSuccess` no longer turns a
+  successful action into an error (or skips the form auto-reset), and a
+  throwing `onError` no longer rejects the submit promise.
+- **An `invalidate()` landing during a pending navigation is no longer
+  overwritten by that navigation's commit.** The cache kept the fresh
+  values while the commit resurrected the ones loaded before the
+  invalidate; the commit now adopts fresher cache values for its keys.
+
+### Performance
+
+- **Route matching compiles the tree once per registration** instead of
+  flattening and sorting every candidate on each navigation, prefetch and
+  revalidation. Pattern segments and specificity are precomputed, the
+  candidate order is presorted once at registration, and each navigation
+  splits the pathname once and stops at the first match. (Registration is
+  by tree identity — see the Changed note above.)
+- **Route-id lookups are indexed** in a per-tree `Map` instead of DFS
+  walks of the whole tree on every `Link` render and `useRouteData` call.
+- **`canonicalSearch` is memoized** by raw search string (bounded cache,
+  cleared at 1024 entries): it previously re-parsed and re-sorted the
+  query on every cache-key computation — many times per navigation and
+  twice per polling tick.
+- **`invalidate()` splits its target path once** for the whole cache scan
+  instead of re-splitting the same pattern for every cache key.
+
+### Internal
+
+- The npm `postinstall` hint actually runs now: the key sat at the top
+  level of `package.json`, outside `scripts`, where npm never looks for
+  lifecycle hooks.
+- CI runs `smoke-pack` after the build, and the Playwright failure
+  artifact now contains the html report (the reporter was list-only).
+- ESLint now covers TypeScript sources (`typescript-eslint` +
+  `react-hooks`); enabling it surfaced the `RouteOutlet` conditional-hooks
+  bug above. `npm run test:coverage` works again (`@vitest/coverage-v8`
+  was missing), and the previously dead JSX-safety type guard
+  (`components.check.ts`) is part of the typecheck program.
+- New direct tests for `browser-env`, the Vite plugin (against a fake dev
+  server and a temp project), and `revalidateOnFocus` /
+  `revalidateOnReconnect`. Coverage baseline: 95.33% statements.
+
 ## 2.0.0
 
 ### Changed (breaking)

@@ -280,7 +280,7 @@ import { routeTree } from './routeTree.gen';
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `routes` | `RouteNode` | required | The generated `routeTree` |
+| `routes` | `RouteNode` | required | The generated `routeTree`. Registration is by object identity (matching and id-lookup tables are compiled per tree object): pass a new tree object to re-register — mutating the passed tree in place is not picked up |
 | `notFound` | `ReactNode` | `<p>Not found</p>` | Rendered when no route matches the URL |
 | `pendingFallback` | `ReactNode` | `undefined` | Global fallback shown while the first navigation is pending |
 | `errorFallback` | `ComponentType<{ error: Error }>` | `undefined` | Global error view for routes without their own `errorFallback`; without either, a built-in `<p role="alert">` shows the message |
@@ -301,6 +301,8 @@ import { routeTree } from './routeTree.gen';
 | `revalidateOnFocus` | `boolean` | `false` | Stale-only revalidation when the tab regains focus |
 | `revalidateOnReconnect` | `boolean` | `false` | Stale-only revalidation when the browser regains connectivity |
 | `enableCacheSnapshot` | `boolean` | `false` | Builds the snapshot consumed by [`useCacheSnapshot()`](#usecachesnapshot) |
+
+Config props (`isAnimated`, `animationDuration`, the `default*` family, `revalidateOnFocus`/`revalidateOnReconnect`, `enableCacheSnapshot`) are applied **only when passed**: an absent prop leaves the current configuration untouched, including values set before mount via `configureRouter()`. Removing a prop after mount does not restore its default — the previously applied value stays in effect, so pass the desired value explicitly to change it back.
 
 ### `createFileRoute(id)(options)`
 
