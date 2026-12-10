@@ -326,6 +326,11 @@ export const loadLocation = async (
         }
       }
     }
+    // A superseded navigation must not schedule for its stale location: by
+    // the time a slow afterLoad finishes, a newer navigation may have armed
+    // its own polling/GC, and scheduling here would clear that timer and
+    // treat the live route's cache entries as inactive for GC.
+    if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
     schedulePolling(matches, location);
     scheduleGc(matches, location);
   } catch (error) {

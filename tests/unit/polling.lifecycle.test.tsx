@@ -127,4 +127,32 @@ describe('polling lifecycle', () => {
     expect(snapshot().data.get(key)).toBe('fresh');
     expect(dataStore.getState().get(key)).toBe('fresh');
   });
+
+  it('does not let a superseded afterLoad stop the new route polling', async () => {
+    let releaseAfterLoad!: () => void;
+    let afterLoadStarted = false;
+    const afterLoadGate = new Promise<void>(resolve => { releaseAfterLoad = resolve; });
+    const loaderB = vi.fn(async () => 'b-data');
+    const tree = root([
+      node('/a', '/a', {
+        loader: async () => 'a-data',
+        component: () => <p>A page</p>,
+        afterLoad: async () => { afterLoadStarted = true; await afterLoadGate; },
+      }),
+      node('/b', '/b', { loader: loaderB, pollingInterval: 50, component: () => <p>B page</p> }),
+    ]);
+    renderAt('/a', tree);
+    await screen.findByText('A page');
+    await waitFor(() => expect(afterLoadStarted).toBe(true));
+
+    // B commits and arms its own polling while A is still in afterLoad.
+    await act(async () => { await navigate('/b'); });
+    await screen.findByText('B page');
+    const callsAfterB = loaderB.mock.calls.length;
+
+    // A finishes late: its scheduling tail must not clear B's polling timer.
+    await act(async () => { releaseAfterLoad(); });
+    await sleep(180);
+    expect(loaderB.mock.calls.length).toBeGreaterThan(callsAfterB);
+  });
 });
