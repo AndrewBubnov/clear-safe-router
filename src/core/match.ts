@@ -211,9 +211,9 @@ export const isVerticalScroll = (element: { scrollHeight: number; clientHeight: 
 export const parseCacheKey = (key: string) => { const separator = key.indexOf('|'); return { id: key.slice(0, separator), url: key.slice(separator + 1) }; };
 export const splitUrl = (url: string) => { const index = url.indexOf('?'); return index === -1 ? { pathname: url, search: '' } : { pathname: url.slice(0, index), search: url.slice(index) }; };
 export const isParamSegment = (part: string) => part.startsWith(':') || part.startsWith('$') || /^\[[^\]]+\]$/.test(part);
-export const matchesPath = (pattern: string, pathname: string, exact: boolean) => {
-  const expected = splitPath(pattern);
-  const actual = splitPath(pathname);
+export const matchesPathSegments = (expected: string[], actual: string[], exact: boolean) => {
   if (exact ? actual.length !== expected.length : actual.length < expected.length) return false;
   return expected.every((part, index) => isParamSegment(part) || part === actual[index]);
 };
+export const matchesPath = (pattern: string, pathname: string, exact: boolean) =>
+  matchesPathSegments(splitPath(pattern), splitPath(pathname), exact);

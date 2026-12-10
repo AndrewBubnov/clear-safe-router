@@ -46,8 +46,9 @@ import {
   resolveTarget,
   toError,
   isSameLocation,
-  matchesPath,
+  matchesPathSegments,
   parseCacheKey,
+  splitPath,
   splitUrl,
 } from "./match";
 import {
@@ -398,15 +399,19 @@ export const invalidate = async (
     const url = `${pathname}${search}`;
     if (!locations.has(url)) locations.set(url, { pathname, search });
   };
+  // Split the target once for the whole cache scan: matchesPath would
+  // re-split the same pattern string for every cache key.
+  const targetSegments = splitPath(targetPath);
+  const exactTarget = !options?.withChildren;
   for (const key of cache.keys()) {
     const { url } = parseCacheKey(key);
     const cached = splitUrl(url);
     const matches = isPattern
-      ? matchesPath(targetPath, cached.pathname, !options?.withChildren)
+      ? matchesPathSegments(targetSegments, splitPath(cached.pathname), exactTarget)
       : targetSearch !== undefined
         ? // A target with search revalidates every cached search variant of that pathname.
           cached.pathname === targetPath
-        : matchesPath(targetPath, cached.pathname, !options?.withChildren);
+        : matchesPathSegments(targetSegments, splitPath(cached.pathname), exactTarget);
     if (matches) addLocation(cached.pathname, cached.search);
   }
   if (!isPattern && options?.force !== false && !options?.staleOnly)
