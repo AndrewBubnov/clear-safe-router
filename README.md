@@ -218,6 +218,17 @@ Rules the generator enforces (with file-accurate errors in dev):
 - Static and dynamic paths may coexist (`/products/new` and `/products/$productId`); two dynamic segments at the same level must differ in name.
 - Dynamic parameter names must be unique within one route.
 
+The canonical list + detail shape is a thin section parent, with the list as the folder's index and the detail as a sibling child:
+
+```text
+invoices/
+  route.tsx   # section wrapper: layout/nav + <Outlet />   (id /invoices)
+  index.tsx   # the list page                              (id /invoices/)
+  $id.tsx     # the detail page                            (id /invoices/$id)
+```
+
+If the list page itself sits in `invoices.tsx` (or `route.tsx` with its own page component), that file becomes the **parent route** of the folder's children — it must render `<Outlet />` for the detail (or any child) to mount. Without it, a deep link like `/invoices/10001` keeps showing the list; dev builds warn `does not render <Outlet />` naming the hidden child route.
+
 ## The Generated File
 
 `routeTree.gen.ts` (do not edit) contains two things:

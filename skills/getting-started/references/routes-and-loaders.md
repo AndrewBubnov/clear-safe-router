@@ -47,6 +47,14 @@ augments `clear-safe-router/core` for compile-time typed navigation.
   outermost-first and are inherited by descendants.
 - Below a layout, nested content renders through `<Outlet />`:
 
+- **List + detail shape**: keep the section file thin —
+  `invoices/route.tsx` renders nav + `<Outlet />`, `invoices/index.tsx` is the
+  list page, `invoices/$id.tsx` the detail. A list page stored in the parent
+  file itself (`invoices.tsx`, or `route.tsx` with its own component) becomes
+  the parent route and must render `<Outlet />` — otherwise children never
+  mount and a deep link (`/invoices/10001`) keeps showing the list (dev
+  warning: `does not render <Outlet />`).
+
 ```tsx
 import { Outlet } from 'clear-safe-router';
 const SectionLayout = () => (
