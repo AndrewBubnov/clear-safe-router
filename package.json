@@ -51,7 +51,6 @@
   "bin": {
     "clear-safe-router": "bin/clear-safe-router.mjs"
   },
-  "postinstall": "node bin/postinstall.mjs",
   "scripts": {
     "dev": "npm run router:generate && vite",
     "build": "npm run router:generate && vite build && npm run build:lib",
@@ -68,7 +67,8 @@
     "generate": "npm run router:generate",
     "typecheck": "npm run router:generate && tsc -b --force && tsc --noEmit -p tests/types/tsconfig.json",
     "prepublishOnly": "npm run typecheck && npm test && npm run build:lib && npm run smoke-pack",
-    "smoke-pack": "node scripts/smoke-pack.mjs"
+    "smoke-pack": "node scripts/smoke-pack.mjs",
+    "postinstall": "node bin/postinstall.mjs"
   },
   "keywords": [
     "react",
