@@ -23,7 +23,7 @@ for repeated keys.
   re-runs the route `loader` with the new `pathname + search`. This is the
   router's whole model: every query combination is a first-class, independently
   cached navigation.
-- **Cache is per `pathname + search`.** Toggling sort A→B→A reuses the cache
+- **Cache is per route + consumed path + search.** Toggling sort A→B→A reuses the cache
   for A on the second visit (within `staleTime`) — instant, no loader call.
   Pair this with `keepPreviousData: true` so unseen combinations keep the
   current rows on screen.

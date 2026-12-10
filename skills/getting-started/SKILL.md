@@ -28,7 +28,7 @@ Routes are files. The Vite plugin scans the routes directory and generates
 // routes/users/index.tsx
 import { createFileRoute, lazy } from 'clear-safe-router';
 
-export const Route = createFileRoute('/users')({
+export const Route = createFileRoute('/users/')({
 	loader: ({ params, search, signal }) => fetchUsers(params, search, signal),
 	staleTime: 10_000, // cache entry lives this long
 	pendingFallback: <PageSkeleton />, // rendered while status is 'pending'
@@ -53,11 +53,11 @@ add/remove.
 // no manual generic needed
 import { getRoute, useNavigate } from 'clear-safe-router';
 
-const route = getRoute('/users');
+const route = getRoute('/users/');
 const data = route.useLoaderData();
 const navigate = useNavigate();
 navigate('/users/42');
-navigate({ to: '/users', search: '?sort=asc' });
+navigate({ to: '/users/', search: '?sort=asc' });
 ```
 
 ## Feature map
@@ -67,9 +67,11 @@ The whole surface, one line each — details live in the references (load by
 
 - **Routing** — file-based routes (`__root`, `index`, `route.tsx` sections,
   `$param`, `$.tsx` catch-all), `layout` + `<Outlet />` nesting, lazy
-  components, compile-time typed navigation (`NavigateTarget` checked against
+  components (a failed chunk load retries on the next mount), compile-time
+  typed navigation (`NavigateTarget` checked against
   the generated route registry).
-- **Loader caching** — per `pathname + search` keys with canonicalized search;
+- **Loader caching** — per route id + the URL portion the route consumes +
+  canonicalized search (a parent loader keeps one entry across its children);
   `staleTime` (route) / `defaultStaleTime`, `gcTime` + `maxCacheSize` (LRU
   eviction), `invalidate()` (chain-wide, patterns, `staleOnly`).
 - **Retry** — `retry: { count, delay }` or a number, per route or
@@ -86,7 +88,8 @@ The whole surface, one line each — details live in the references (load by
 - **Guards & hooks** — `beforeLoad` (redirect, signal), `afterLoad`,
   `defaultBeforeLoad`.
 - **Blocking** — `useBlocker` for dirty forms: charged → blocked →
-  `proceed()`/`reset()`.
+  `proceed()`/`reset()`. The most recently mounted hook owns the claim;
+  ownership transfers to the next mounted hook when it unmounts.
 - **Actions** — route-owned mutations via `actions` + `useSubmitAction`;
   invalidation is automatic for the CURRENT route only, related routes are
   manual (`invalidate(...)`).
@@ -110,7 +113,9 @@ The whole surface, one line each — details live in the references (load by
   generator validates ids, param names and file shape.
 - **The loader is the data owner.** `loader` receives
   `{ params, search, context, signal, attempt, location }` and returns anything
-  serializable. Its result is cached per **`pathname + search`** — a different
+  serializable. Its result is cached under a route-scoped key: the route id +
+  the part of the URL that route's own path consumes + the canonicalized search
+  — a parent layout loader is shared across child navigations, while a different
   query string is a different entry. `search` is a plain object (multi-value
   keys collapse; read `location.search` raw for repeated keys).
 - **`beforeLoad` is for guards, not data.** Redirect via `redirect()` in its
@@ -137,6 +142,14 @@ The whole surface, one line each — details live in the references (load by
 - **Aborts are automatic.** Each navigation has one signal, passed to the
   loader; superseding a navigation cancels the previous flight. Do not create
   your own `AbortController` for loaders.
+- **Router config props apply only when passed.** An absent prop (or one
+  removed later) leaves the current configuration untouched — including values
+  set before mount via `configureRouter()`. To change a value back, pass it
+  explicitly; removal never restores the documented default.
+- **Route trees register by object identity.** Matching and id-lookup tables
+  are compiled per passed tree object: pass a new tree object to re-register
+  (a regenerated `routeTree.gen.ts` import does this); mutating the registered
+  tree in place is not picked up.
 
 ## Guardrails — symptoms that cost real time
 
@@ -147,6 +160,7 @@ router-comparison build:
 |---|---|
 | `tsc` falls over with "module not found" on a clean clone | `routeTree.gen.ts` is generated, not shipped — run the generator (or the dev server) before typecheck/build. The Vite plugin does this on dev/build start; CI scripts must call `clear-safe-router generate` first |
 | A renamed/moved route file still resolves to the old id | Regenerate and verify the generated file contains the new id; the tree is not "fixed up" on rename |
+| Edits to the route tree object had no effect | Trees register by identity — import/pass a NEW tree object (regeneration does this); in-place mutation of the registered object is not picked up |
 | Layout rendered, child page missing | A section `route.tsx` **must render `<Outlet />`** for children (or omit `component` for the implicit one); in dev the router warns `does not render <Outlet />` |
 | 404 rendered without the app shell | Keep `$.tsx` at the routes root so the catch-all matches under the root layout |
 | Redirect broke Back/Forward or tests | Redirect only via `redirect()` inside `beforeLoad`; never `navigate()`/`location.href` |
@@ -180,7 +194,7 @@ router-comparison build:
 
 ## API discovery
 
-Inside an installed package, inspect `dist/index.d.ts` (the public React API
+Inside an installed package, inspect `dist/types/index.d.ts` (the public React API
 surface), then `dist/types/core/types.d.ts` for route options, `LoaderArgs`
 and hook signatures, and `dist/types/types.d.ts` for `FileRouteOptions`. In
 the GitHub repository the same types live at `src/index.tsx`,

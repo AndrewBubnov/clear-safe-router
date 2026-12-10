@@ -78,13 +78,14 @@ loader: ({ params, search, context, signal, attempt, location }) => Promise<unkn
 - `attempt` — 1-based retry attempt number.
 - `location` — the target `{ pathname, search, prevLocation? }`.
 
-`setContext` is available in `beforeLoad`, `afterLoad` and `actions` — not in
-the loader (the loader reads `context` as it started).
+`setContext` is available in `beforeLoad` and `actions` — not in the loader
+(reads `context` as it started) and not in `afterLoad` (read-only snapshot).
 
 ## Caching
 
-- Key: `pathname + search`, with search params canonicalized (stable
-  name-then-value sort) — reordered same-name params are one entry.
+- Key: route id + the URL portion that route's own path consumes + canonicalized
+  search (stable name-then-value sort) — reordered same-name params are one
+  entry, and a parent layout loader keeps its entry across child navigations.
 - Fresh within `staleTime` (route-level) or `defaultStaleTime` (Router prop) →
   the loader does not re-run; revisits are instant.
 - Router-level defaults: `defaultStaleTime`, `defaultRetry`,

@@ -28,7 +28,10 @@ every commit, so plain booleans work. When armed, the next navigation (links,
 programmatic, browser Back) suspends; show a dialog on `state === 'blocked'`,
 then `proceed()` to continue to the target or `reset()` to stay armed. Use for
 dirty forms. The armed state is owned by the most recently mounted blocker
-hook; search-param changes count as navigations and are blockable too.
+hook; when that hook unmounts, ownership transfers to the next most recently
+mounted remaining hook (which re-evaluates and re-charges if still dirty), and
+with no hook left the claim releases instead of staying stuck. Search-param
+changes count as navigations and are blockable too.
 
 ## Invalidation (useInvalidate)
 
@@ -117,7 +120,10 @@ Rules that keep this from sprawling:
 Router prop `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none' | 'auto'`
 (default `'hover'`; device-aware `'auto'` resolves to viewport on touch,
 hover on desktop). `<Link>` options: `prefetch`
-(per-link override), `hoverPrefetchDelay` (ms, default 150).
+(per-link override), `hoverPrefetchDelay` (ms, default 150; `0` prefetches
+immediately). `target` and `download` are forwarded to the rendered anchor;
+SPA navigation is skipped for non-`_self` targets and downloads, as with a
+plain anchor.
 Concurrency: 4 desktop / 2 touch. A prefetch is never a superseder: it rides an
 already running flight for the same key and never aborts it — safe to hover
 aggressively.
@@ -143,7 +149,12 @@ await submit(payload); // runs the action, then invalidates affected cache
 
 Actions are route-owned mutations; after a successful action the affected
 loader data is invalidated so the UI reflects the mutation without manual
-refreshes.
+refreshes. `useSubmitAction` state mirrors the **latest** attempt only — a
+slow earlier submit finishing late does not overwrite a faster later one's
+data/error or pending flag (each caller still receives its own outcome).
+`onSuccess`/`onError` run after the action has settled, outside its error
+handling: exceptions they throw are logged, never misreported as action
+errors.
 
 ## Scroll restoration
 
