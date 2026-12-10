@@ -2,6 +2,46 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.0.1
+
+### Fixed
+
+- **CHANGELOG.md now ships in the package tarball.** It was missing from
+  the `files` whitelist in `package.json`, and npm only auto-includes
+  `package.json`, `README.md` and `LICENSE` — release notes never reached
+  installed packages. Added to `files` (verified with
+  `npm pack --dry-run`).
+
+### Documentation
+
+Four DX traps surfaced by an agent building the same CRM app on CSR
+(no runtime defects — clarifications only):
+
+- **Generate before the first typecheck.** The codegen step now has a
+  callout at the top of the plugin section in README: a plain `tsc` run
+  never invokes Vite, so without a generated `routeTree.gen.ts` the import
+  fails to resolve and the whole typed surface is empty.
+- **Canonical list + detail structure documented.** A list page stored in
+  the parent route file (`invoices.tsx`, or `route.tsx` with its own
+  component) becomes the parent route and must render `<Outlet />` —
+  otherwise children never mount and a deep link such as
+  `/invoices/10001` keeps showing the list (dev builds warn
+  `does not render <Outlet />`). README file conventions and the skill's
+  layouts reference now show the thin-section shape (`route.tsx` wrapper +
+  `index.tsx` list + `$id.tsx` detail).
+- **A failed route's component never mounts** — reading `loaderError`
+  there is dead code. When a route's own loader or `beforeLoad` fails, its
+  `errorFallback` replaces the component; failures can be read in the
+  `errorFallback` (which receives `error` as a prop), in a layout
+  (layouts still render around the error view), or imperatively via
+  `read()`. Documented in the `Route.useErrors()` README section and the
+  skill's loading-pipeline constraint.
+- **`redirect` is a `beforeLoad` argument, not a root export.** There is
+  no standalone `redirect` from the package root (unlike TanStack Router's
+  throwable helper) — `import { redirect } from 'clear-safe-router'` fails
+  with TS2305. Stated explicitly in the Redirects README section and the
+  skill feature map.
+
 ## 3.0.0
 
 ### Changed
