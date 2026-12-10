@@ -302,6 +302,16 @@ export const loadLocation = async (
     } // end of the loader phase (skipped entirely when a beforeLoad guard failed)
     } // end of the guard chain block
     if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+    // An invalidate that landed while this navigation was pending refreshed
+    // the cache without touching the pending snapshot. Adopt any fresher
+    // cache values for the keys this navigation carries, so the commit does
+    // not resurrect the values loaded before that invalidate over them.
+    for (const match of matches) {
+      const key = routeKey(match.route, location);
+      if (!data.has(key)) continue;
+      const entry = cache.get(key);
+      if (entry && entry.value !== data.get(key)) data.set(key, entry.value);
+    }
     const status = errors.size ? "error" : "active";
     setSnapshot({ location: nextLocation, status, matches, data, errors });
     dataStore.setState(new Map(data));
