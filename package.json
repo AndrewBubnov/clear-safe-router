@@ -43,6 +43,7 @@
   },
   "files": [
     "dist",
+    "CHANGELOG.md",
     "skills",
     "bin",
     "scripts/generate-routes.mjs",
