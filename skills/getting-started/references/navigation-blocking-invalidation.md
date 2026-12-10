@@ -159,13 +159,10 @@ errors.
 Programmatic (non-form) mutations use `useRouteActionState(name)` from
 `clear-safe-router` — `{ run, isPending, data, error }`, same latest-attempt
 mirroring, and `run()` resolves to `{ data, error }` instead of throwing.
-Mind the history: before 1.3.11 this global hook was itself called
-`useActionState` — identical in name to React 19's core hook (different
-signature) — so importing it from `react` instead of this package looked
-plausible, sometimes compiled, then failed confusingly. It was renamed to
-`useRouteActionState` in 1.3.11 (formalized as the 2.0.0 major) to remove
-that collision. The route object's `Route.useActionState(name)` method
-keeps its name — as an object member it never collided.
+Import it from the package root under that name (before 1.3.11 the global
+hook shared React 19's `useActionState` name — do not import it from
+`react`). The route object's `Route.useActionState(name)` method keeps its
+name — as an object member it never collided.
 
 ## Scroll restoration
 
