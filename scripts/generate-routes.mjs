@@ -4,7 +4,6 @@
 // wins, then the process cwd, so a consumer's `--routes src/routes` resolves
 // against THEIR project rather than this package.
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { generateRoutes } from './generate-routes-core.mjs';
 
 const root = path.resolve(process.env.CLEAR_ROUTER_ROOT ?? process.cwd());

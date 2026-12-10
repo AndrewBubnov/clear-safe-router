@@ -12,6 +12,7 @@ import { LAZY_MARKER } from './constants';
  * (Link `to`, `Route.useParams`, `Route.useLoaderData`, ...) derives its
  * literals from `keyof TypedRouterRouteMap`.
  */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentionally empty: this interface exists only to be augmented by app-generated route trees
 export interface TypedRouterRouteMap {}
 
 export type SetStateFn<T> = {

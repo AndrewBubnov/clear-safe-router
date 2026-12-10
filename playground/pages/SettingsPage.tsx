@@ -20,7 +20,6 @@ const SettingsLoader = ({ duration }: { duration: number | undefined }) => {
 	useEffect(() => {
 		window.clearTimeout(timeout.current);
 		// Timer side effect, intentionally not derived state: the preview must restart on every change.
-		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setIsLoading(true);
 		timeout.current = window.setTimeout(() => setIsLoading(false), duration);
 		return () => window.clearTimeout(timeout.current);

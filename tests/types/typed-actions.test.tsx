@@ -22,6 +22,10 @@ const PlainRoute = createFileRoute('/probe/plain')({
   loader: () => 'plain',
   component: () => null,
 });
+// Value-unused on purpose: the routes above exist to feed `typeof` into the
+// registry augmentation below, which is also the only place they are read.
+void ActionsRoute;
+void PlainRoute;
 
 declare module 'clear-safe-router/core' {
   interface TypedRouterRouteMap {
@@ -34,6 +38,7 @@ declare module 'clear-safe-router/core' {
 
 // Action names come from the registry without AST work.
 const names: 'rename' | 'touch' | 'loose' = undefined as unknown as ActionNames<'/probe/actions'>;
+void names;
 // @ts-expect-error a wrong name is not an action name
 const wrongName: 'rename' = undefined as unknown as ActionNames<'/probe/actions'>;
 void wrongName;

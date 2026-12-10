@@ -107,19 +107,23 @@ const ScrollRestore = ({ route, restoreKey }: { route: { options: { scrollRestor
 export const RouteOutlet = ({ index }: { index: number }) => {
   const state = useRouterSnapshot();
   const match = state.matches[index];
-  if (!match) return null;
-  const { route } = match;
-  const dataKey = routeKey(route, state.location);
-  const dataForRoute = useSyncExternalStore(dataStore.subscribe, () => dataStore.getState().get(dataKey), () => dataStore.getState().get(dataKey));
+  const route = match?.route;
+  const dataKey = route ? routeKey(route, state.location) : '';
+  // All hooks run unconditionally, before the no-match early return below:
+  // `matches` can shrink on the same RouteOutlet instance (direct or nested
+  // usage), and bailing before these hooks would change the hook count
+  // between renders.
+  const dataForRoute = useSyncExternalStore(dataStore.subscribe, () => (dataKey ? dataStore.getState().get(dataKey) : undefined), () => (dataKey ? dataStore.getState().get(dataKey) : undefined));
   const defaults = useContext(DefaultsContext);
-  const error = state.errors.get(route.id);
+  const error = route ? state.errors.get(route.id) : undefined;
   const loading = state.status === 'pending' || state.status === 'optimistic';
-  const pending = loading && !!route.options.loader && dataForRoute === undefined;
-  const pendingNode = route.options.pendingFallback ?? defaults.pendingFallback ?? null;
+  const pending = !!route && loading && !!route.options.loader && dataForRoute === undefined;
+  const pendingNode = route?.options.pendingFallback ?? defaults.pendingFallback ?? null;
   const matchesLength = state.matches.length;
   // Element identity is kept stable across data-only updates (e.g. polling ticks) so the
   // rendered subtree is not re-rendered as a side effect of this route's data subscription.
   const content: ReactNode = useMemo(() => {
+    if (!match || !route) return null;
     if (error) {
       const ErrorView = resolveComponent(route.options.errorFallback) ?? resolveComponent(defaults.errorFallback);
       return ErrorView ? <Suspense fallback={pendingNode}><ErrorView error={error} /></Suspense> : <p role="alert">{error.message}</p>;
@@ -127,16 +131,18 @@ export const RouteOutlet = ({ index }: { index: number }) => {
     if (pending) return pendingNode;
     const Component = resolveComponent(route.options.component);
     return Component ? <Suspense fallback={pendingNode}><Component /></Suspense> : index < matchesLength - 1 ? <Outlet /> : null;
-  }, [route, error, pending, pendingNode, defaults, index, matchesLength]);
-  const Layout = route.options.layout;
+  }, [match, route, error, pending, pendingNode, defaults, index, matchesLength]);
   // The hidden-children dev check reads this registration after commit: an
   // Outlet that never mounts for a matched child route is the warning signal.
   useEffect(() => {
+    if (!route) return;
     mountedOutlets.add(route.id);
     return () => {
       mountedOutlets.delete(route.id);
     };
   }, [route]);
+  if (!match || !route) return null;
+  const Layout = route.options.layout;
   const body = (
     <MatchIndex.Provider value={index}>
       <ScrollRestore route={route} restoreKey={dataKey} />
