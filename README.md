@@ -113,6 +113,8 @@ export default defineConfig({
 
 The plugin generates the route tree on dev-server start and on every build, watches the routes directory, and full-reloads the page when routes are added or removed. Editing a route file's code regenerates silently — if the tree is unchanged, no full reload happens and Vite's normal HMR applies.
 
+> **Before your first typecheck or CI run, generate the tree once** (`npx clear-safe-router generate`, or start the dev server). The plugin generates on dev/build start, but a plain `tsc` run never invokes Vite — without `routeTree.gen.ts` the generated-file import fails to resolve and every typed API is empty (see [below](#1-add-the-vite-plugin)).
+
 The plugin is ESM-only. If your project has no `"type": "module"` in `package.json`, Vite may load `vite.config.ts` as CJS and fail to import the plugin (`ERR_REQUIRE_ESM`); add `"type": "module"` (Vite itself loads fine either way) or migrate the config to `vite.config.mts`. Options:
 
 | Option | Type | Default | Description |
