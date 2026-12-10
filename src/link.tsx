@@ -23,7 +23,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
     prefetch?: DefaultPrefetch; hoverPrefetchDelay?: number; beforeNavigate?: () => Promise<void>;
     as?: (props: ElementProps<HTMLAnchorElement>, state: LinkState) => ReactElement;
     onClick?: MouseEventHandler<HTMLAnchorElement>; onMouseEnter?: MouseEventHandler<HTMLAnchorElement>; onMouseLeave?: MouseEventHandler<HTMLAnchorElement>;
-    target?: string; download?: unknown;
+    target?: string; download?: string | boolean;
   };
   const className = classNameInput as string | ((state: LinkState) => string) | undefined;
   const style = styleInput as CSSProperties | ((state: LinkState) => CSSProperties) | undefined;
@@ -139,6 +139,10 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
     // An unresolvable target renders as a disabled anchor: no href, no
     // navigation, no prefetch — the tree keeps rendering.
     'href': resolved ? targetPath : undefined,
+    // target/download reach the anchor (or the custom `as` element): without
+    // them target="_blank" opened in the same tab and download navigated.
+    'target': target,
+    'download': download,
     'aria-disabled': (resolved ? undefined : true) as true | undefined,
     'className': resultClassName || undefined,
     'style': normalizedStyle,

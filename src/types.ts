@@ -228,6 +228,8 @@ export type RouterProps = {
 export type ElementProps<T extends HTMLElement = HTMLElement> = {
   'ref': Ref<T>;
   'href': string;
+  'target'?: string;
+  'download'?: string | boolean;
   'className'?: string;
   'style'?: CSSProperties;
   // Deliberately loose: Link's handlers must be forwardable to arbitrary host elements

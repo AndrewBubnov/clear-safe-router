@@ -261,6 +261,28 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     expect(screen.queryByText('About page')).toBeNull();
   });
 
+  it('forwards target and download to the rendered anchor', async () => {
+    const tree = root([
+      node('/', '/', {
+        component: () => (
+          <>
+            <h1>Home</h1>
+            <RawLink to="/about" target="_blank" data-testid="blank">Blank</RawLink>
+            <RawLink to="/about" download="report.pdf" data-testid="download">Download</RawLink>
+            <RawLink to="/about" download data-testid="download-bare">Download bare</RawLink>
+          </>
+        ),
+      }),
+      node('/about', '/about', { component: () => <p>About page</p> }),
+    ]);
+    renderAt('/', tree);
+    await screen.findByTestId('blank');
+
+    expect(screen.getByTestId('blank').getAttribute('target')).toBe('_blank');
+    expect(screen.getByTestId('download').getAttribute('download')).toBe('report.pdf');
+    expect(screen.getByTestId('download-bare').hasAttribute('download')).toBe(true);
+  });
+
   it('replace rewrites the current history entry instead of pushing a new one', async () => {
     const tree = root([
       node('/', '/', {
