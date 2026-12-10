@@ -156,6 +156,16 @@ data/error or pending flag (each caller still receives its own outcome).
 handling: exceptions they throw are logged, never misreported as action
 errors.
 
+Programmatic (non-form) mutations use `useRouteActionState(name)` from
+`clear-safe-router` — `{ run, isPending, data, error }`, same latest-attempt
+mirroring, and `run()` resolves to `{ data, error }` instead of throwing.
+Import it from the package root: React 19 ships a core hook also called
+`useActionState` with a different signature, and the wrong-source import
+compiles sometimes and then fails with confusing errors (this collision is
+why the global hook was renamed in 1.3.11/2.0.0). The route object's
+`Route.useActionState(name)` method keeps its name — as an object member it
+never collided.
+
 ## Scroll restoration
 
 Route option `scrollRestoration: true` (window) or an array of container ids

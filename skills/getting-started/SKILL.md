@@ -92,7 +92,8 @@ The whole surface, one line each — details live in the references (load by
 - **Blocking** — `useBlocker` for dirty forms: charged → blocked →
   `proceed()`/`reset()`. The most recently mounted hook owns the claim;
   ownership transfers to the next mounted hook when it unmounts.
-- **Actions** — route-owned mutations via `actions` + `useSubmitAction`;
+- **Actions** — route-owned mutations via `actions` + `useSubmitAction` (forms)
+  or `useRouteActionState` (programmatic, stateful);
   invalidation is automatic for the CURRENT route only, related routes are
   manual (`invalidate(...)`).
 - **Prefetch** — `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none'`, per-link
