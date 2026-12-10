@@ -184,6 +184,11 @@ export const loadLocation = async (
             // the only supersede decision — a dead guard's redirect is discarded.
             signal: controller.signal,
             setContext: (update) => {
+              // A superseded navigation's guard must not write the live
+              // global context: once a newer navigation owns the screen, a
+              // late setContext from the dead guard would overwrite it.
+              if (seq !== navigationSeqRef.current || controller.signal.aborted)
+                return;
               contextStore.setState(
                 typeof update === "function"
                   ? (
@@ -219,8 +224,13 @@ export const loadLocation = async (
             // folding it into a guard failure.
             throw error;
           } else {
-            beforeLoadErrors.set(match.route.id, toError(error));
-            errors.set(match.route.id, toError(error));
+            const guardError = toError(error);
+            // Global error maps are published state: a superseded navigation
+            // must not write into them (its local `errors` entry is discarded
+            // by the seq check before commit either way).
+            if (seq === navigationSeqRef.current && !controller.signal.aborted)
+              beforeLoadErrors.set(match.route.id, guardError);
+            errors.set(match.route.id, guardError);
             guardFailed = true;
             break;
           }
@@ -251,8 +261,10 @@ export const loadLocation = async (
         try {
           searchSchema.parse(rawSearchParams(location.search));
         } catch (error) {
-          loaderErrors.set(match.route.id, toError(error));
-          errors.set(match.route.id, toError(error));
+          const schemaError = toError(error);
+          if (seq === navigationSeqRef.current && !controller.signal.aborted)
+            loaderErrors.set(match.route.id, schemaError);
+          errors.set(match.route.id, schemaError);
           break;
         }
       }
@@ -280,8 +292,10 @@ export const loadLocation = async (
         loaderErrors.delete(match.route.id);
         beforeLoadErrors.delete(match.route.id);
       } catch (error) {
-        loaderErrors.set(match.route.id, toError(error));
-        errors.set(match.route.id, toError(error));
+        const loaderError = toError(error);
+        if (seq === navigationSeqRef.current && !controller.signal.aborted)
+          loaderErrors.set(match.route.id, loaderError);
+        errors.set(match.route.id, loaderError);
         break;
       }
     }
