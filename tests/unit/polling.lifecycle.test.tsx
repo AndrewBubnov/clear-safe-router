@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Outlet, Router } from '../../src/index';
 import { navigate, resetRouterState, setRouterConfig } from '../../src/core/actions';
@@ -92,5 +92,39 @@ describe('polling lifecycle', () => {
     } finally {
       off();
     }
+  });
+
+  it('does not publish a superseded polling result over fresh navigation data', async () => {
+    let calls = 0;
+    let resolvePoll!: (value: string) => void;
+    // The polling loader ignores its AbortSignal on purpose: superseding must
+    // still keep its late resolution out of the published route data.
+    const loader = vi.fn(() => {
+      calls++;
+      if (calls === 1) return Promise.resolve('initial');
+      if (calls === 2) return new Promise<string>(resolve => { resolvePoll = resolve; });
+      return Promise.resolve('fresh');
+    });
+    const tree = root([
+      node('/live', '/live', { loader, pollingInterval: 50, staleTime: 0, component: () => <p>live</p> }),
+    ]);
+    renderAt('/live?a=1&b=2', tree);
+    await screen.findByText('live');
+    // Wait for the first polling tick to be in flight.
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+
+    // Same canonical location with reordered search: the navigation supersedes
+    // the polling flight and publishes its own fresh value.
+    await act(async () => { await navigate('/live?b=2&a=1'); });
+    const { snapshot, dataStore } = await import('../../src/core/state');
+    const key = '/live|/live?a=1&b=2';
+    expect(snapshot().data.get(key)).toBe('fresh');
+
+    // The superseded polling flight resolves late; it must not overwrite the
+    // fresh data (runLoader resolves it to the SUPERSEDED sentinel).
+    await act(async () => { resolvePoll('stale-poll'); });
+    await sleep(30);
+    expect(snapshot().data.get(key)).toBe('fresh');
+    expect(dataStore.getState().get(key)).toBe('fresh');
   });
 });

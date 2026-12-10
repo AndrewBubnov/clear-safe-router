@@ -15,7 +15,7 @@ import {
   snapshot as snapshotGetter,
   setSnapshot,
 } from "./state";
-import { emit, isCacheFresh, runLoader, scheduleGc, syncCacheSnapshot } from "./cache";
+import { emit, isCacheFresh, runLoader, scheduleGc, SUPERSEDED, syncCacheSnapshot } from "./cache";
 import { captureScroll } from "./scroll";
 import {
   formatSearch,
@@ -430,6 +430,11 @@ export const schedulePolling = (
     )
       .then((value) => {
         if (!isSameLocation(snapshotGetter().location, location)) return;
+        // A superseded flight resolves to the SUPERSEDED sentinel (a newer
+        // navigation owns this key and already published fresh data): never
+        // write the sentinel into the route data the way a real value would
+        // land. revalidateLocations guards the same way.
+        if (value === SUPERSEDED) return;
         // Only the data slice changes: data subscribers re-render from their own
         // store; the snapshot listeners may be woken by the loader's own emit,
         // but the snapshot object identity is unchanged so route/status/location
