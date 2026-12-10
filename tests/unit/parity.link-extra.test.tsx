@@ -435,4 +435,31 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     expect(window.location.pathname).toBe('/');
     warn.mockRestore();
   });
+
+  it('does not prefetch the root index for an unresolvable render-prefetch link', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const indexLoader = vi.fn(async () => 'home data');
+    const tree = root([
+      node('/', '/', {
+        loader: indexLoader,
+        staleTime: 0,
+        component: () => (
+          <>
+            <h1>Home</h1>
+            <RawLink to="/users/$id" params={{}} prefetch="render" data-testid="broken">Broken</RawLink>
+          </>
+        ),
+      }),
+      node('/users/$id', '/users/:id', { component: () => <p>User</p> }),
+    ]);
+    renderAt('/', tree);
+    await screen.findByText('Home');
+    await waitFor(() => expect(indexLoader).toHaveBeenCalledTimes(1));
+
+    // The disabled link must not spend a render-prefetch on the empty path
+    // (which resolves to the index loader).
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+    expect(indexLoader).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
 });

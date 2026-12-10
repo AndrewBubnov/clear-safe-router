@@ -67,14 +67,18 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
   };
   const strategy: 'hover' | 'render' | 'viewport' | 'none' = resolveStrategy();
   useEffect(() => {
-    if (!resolved || strategy === 'render') {
+    // An unresolvable target has no path to prefetch: targetPath is "" here,
+    // and prefetching it would run the root index guards/loaders for a link
+    // that renders disabled.
+    if (!resolved) return;
+    if (strategy === 'render') {
       // The effect owns the render-prefetch attempt: teardown (unmount or a
       // changed target) aborts the in-flight guard/loader work.
       const controller = new AbortController();
       void routerRuntime.prefetch(targetPath, controller.signal);
       return () => controller.abort();
     }
-    if (!resolved || strategy !== 'viewport') return;
+    if (strategy !== 'viewport') return;
     const element = anchorRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
     let dwellTimer = 0;
