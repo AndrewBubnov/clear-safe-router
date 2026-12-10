@@ -30,9 +30,7 @@ export const splitLocation = (value: string) => {
   const index = value.indexOf('?');
   return index === -1 ? { pathname: value, search: '' } : { pathname: value.slice(0, index), search: value.slice(index) };
 };
-export const matchSegments = (pattern: string, pathname: string, mode: 'exact' | 'prefix' | 'wildcard'): Record<string, string> | null => {
-  const expected = splitPath(pattern.endsWith('*') ? pattern.slice(0, -1) : pattern);
-  const actual = splitPath(pathname);
+const matchCompiledSegments = (expected: string[], actual: string[], mode: 'exact' | 'prefix' | 'wildcard'): Record<string, string> | null => {
   if (mode === 'exact' ? actual.length !== expected.length : actual.length < expected.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < expected.length; i++) {
@@ -51,6 +49,9 @@ export const matchSegments = (pattern: string, pathname: string, mode: 'exact' |
   }
   return params;
 };
+const patternSegments = (pattern: string) => splitPath(pattern.endsWith('*') ? pattern.slice(0, -1) : pattern);
+export const matchSegments = (pattern: string, pathname: string, mode: 'exact' | 'prefix' | 'wildcard'): Record<string, string> | null =>
+  matchCompiledSegments(patternSegments(pattern), splitPath(pathname), mode);
 export const flatten = (root: RouteNode) => {
   const result: { route: RouteNode; depth: number; parent?: RouteNode }[] = [];
   const parents = new Map<RouteNode, RouteNode>();
@@ -75,29 +76,74 @@ const compareSpecificity = (a: number[], b: number[]) => {
 // `location` is legacy since the match's `key` field was removed (cache keys
 // come from `routeKey`): the argument is ignored. Kept in the signature for
 // source compatibility in 0.x; passing it has no effect. @deprecated
-export const matchRoutes = (pathname: string, _location: RouterLocation, routes: RouteNode | undefined): RouteMatch[] => {
-  if (!routes) return [];
-  const { routes: all, parents } = flatten(routes);
-  const candidates = all.flatMap(({ route, depth }) => {
+type CompiledRoute = {
+  route: RouteNode;
+  depth: number;
+  wild: boolean;
+  segments: string[];
+  specificity: number[];
+};
+type CompiledTree = {
+  // Presorted by the match priority below: the comparator depends only on
+  // static route fields (path, depth, id), so the first matching candidate
+  // in this order is the same leaf the old per-navigation sort picked.
+  candidates: CompiledRoute[];
+  parents: Map<RouteNode, RouteNode>;
+  byRoute: Map<RouteNode, CompiledRoute>;
+};
+// Compiled per tree identity: registering a new tree object (setRouterConfig)
+// recompiles once; navigations then walk the presorted candidates against a
+// single split of the pathname instead of flattening and sorting the whole
+// tree — with splitPath allocations per route — on every navigation.
+const compiledTrees = new WeakMap<RouteNode, CompiledTree>();
+const compileTree = (root: RouteNode): CompiledTree => {
+  const { routes: all, parents } = flatten(root);
+  const candidates = all.map(({ route, depth }) => {
     const wild = route.path.endsWith('*');
-    const params = matchSegments(route.path, pathname, wild ? 'wildcard' : 'exact');
-    return params ? [{ route, depth, params, wild }] : [];
+    return {
+      route,
+      depth,
+      wild,
+      segments: patternSegments(route.path),
+      specificity: specificity(route.path),
+    };
   }).sort((a, b) => Number(a.wild) - Number(b.wild)
-    || compareSpecificity(specificity(a.route.path), specificity(b.route.path))
+    || compareSpecificity(a.specificity, b.specificity)
     || b.depth - a.depth
     || Number(b.route.id.endsWith('/')) - Number(a.route.id.endsWith('/'))
     || b.route.path.length - a.route.path.length
     || a.route.id.localeCompare(b.route.id, 'en'));
-  const leaf = candidates[0];
+  return { candidates, parents, byRoute: new Map(candidates.map(candidate => [candidate.route, candidate])) };
+};
+export const matchRoutes = (pathname: string, _location: RouterLocation, routes: RouteNode | undefined): RouteMatch[] => {
+  if (!routes) return [];
+  let tree = compiledTrees.get(routes);
+  if (!tree) {
+    tree = compileTree(routes);
+    compiledTrees.set(routes, tree);
+  }
+  const actual = splitPath(pathname);
+  let leaf: CompiledRoute | undefined;
+  let leafParams: Record<string, string> = {};
+  for (const candidate of tree.candidates) {
+    const params = matchCompiledSegments(candidate.segments, actual, candidate.wild ? 'wildcard' : 'exact');
+    if (params) {
+      leaf = candidate;
+      leafParams = params;
+      break;
+    }
+  }
   if (!leaf) return [];
   const path: RouteNode[] = [];
   let current: RouteNode | undefined = leaf.route;
   while (current) {
     path.unshift(current);
-    current = parents.get(current);
+    current = tree.parents.get(current);
   }
   return path.map(route => {
-    const params = route === leaf.route ? leaf.params : matchSegments(route.path, pathname, 'prefix') ?? {};
+    const params = route === leaf.route
+      ? leafParams
+      : matchCompiledSegments(tree.byRoute.get(route)!.segments, actual, 'prefix') ?? {};
     return { route, params };
   });
 };
