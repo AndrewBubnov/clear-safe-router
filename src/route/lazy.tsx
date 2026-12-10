@@ -31,15 +31,35 @@ export const resolveComponent = (component: unknown): ComponentType<any> | null 
     let resolved: ComponentType<any> | undefined = lazyCache.get(definition);
     if (!resolved) {
       resolved = reactLazy<ComponentType<any>>(() =>
-        definition.importFn().then(module => {
-          if (!lazyResolvedFlags.get(definition)) {
-            lazyResolvedFlags.set(definition, true);
-            // Deferred one macrotask so the resolved component's commit and
-            // its Outlet registration effects run before any re-check.
-            setTimeout(() => lazyResolvedListeners.forEach(fn => fn()), 0);
-          }
-          return { default: module.default as ComponentType };
-        }),
+        definition
+          .importFn()
+          .then(module => {
+            const Component = (module as { default?: unknown } | null | undefined)?.default;
+            const isComponent =
+              typeof Component === 'function' ||
+              (typeof Component === 'object' &&
+                Component !== null &&
+                typeof (Component as { $$typeof?: unknown }).$$typeof === 'symbol');
+            if (!isComponent)
+              throw new Error(
+                '[clear-safe-router] lazy route chunk resolved without a valid default export',
+              );
+            if (!lazyResolvedFlags.get(definition)) {
+              lazyResolvedFlags.set(definition, true);
+              // Deferred one macrotask so the resolved component's commit and
+              // its Outlet registration effects run before any re-check.
+              setTimeout(() => lazyResolvedListeners.forEach(fn => fn()), 0);
+            }
+            return { default: Component as ComponentType };
+          })
+          .catch(error => {
+            // Evict the failed load: React.lazy caches the rejection inside the
+            // component, so keeping this entry would replay the failure forever
+            // (stale deploy hash, transient network error). Deleting it lets the
+            // next mount/navigation resolve a fresh lazy component and retry.
+            if (lazyCache.get(definition) === resolved) lazyCache.delete(definition);
+            throw error;
+          }),
       );
       lazyCache.set(definition, resolved);
     }
