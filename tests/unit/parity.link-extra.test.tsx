@@ -236,6 +236,25 @@ describe('Link parity: props, state and navigation guards (original Link.test.ts
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
   });
 
+  it('keeps a pending hover prefetch across re-renders of the link', async () => {
+    const loader = vi.fn(async () => 'about data');
+    const tree = root([
+      node('/', '/', { component: () => <h1>Home</h1> }),
+      node('/about', '/about', { loader, component: () => <p>About page</p> }),
+    ]);
+    window.history.replaceState(null, '', '/');
+    setRouterConfig(tree);
+    const makeElement = () => (
+      <RawLink to="/about" prefetch="hover" hoverPrefetchDelay={120} data-testid="about">About</RawLink>
+    );
+    const { rerender } = render(makeElement());
+    fireEvent.mouseEnter(screen.getByTestId('about'));
+    // A parent re-render before the delay elapses must not cancel the timer:
+    // no new mouseEnter will come to re-arm it.
+    rerender(makeElement());
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(1), { timeout: 2000 });
+  });
+
   it('does not intercept modified clicks or links that open elsewhere/download', async () => {
     const tree = root([
       node('/', '/', {

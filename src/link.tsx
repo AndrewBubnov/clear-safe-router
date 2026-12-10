@@ -100,10 +100,14 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
     observer.observe(element);
     return () => { window.clearTimeout(dwellTimer); controller?.abort(); observer.disconnect(); };
   }, [strategy, targetPath]);
+  // Depend on targetPath (stable string), not the resolved object identity:
+  // resolved is rebuilt every render, and depending on it ran this cleanup
+  // on every parent re-render - cancelling a pending hover timer that no
+  // future mouseEnter would re-arm.
   useEffect(() => {
     if (!resolved || strategy !== 'hover') return;
     return () => { if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current); };
-  }, [strategy, resolved]);
+  }, [strategy, targetPath]);
   const onClick: MouseEventHandler<HTMLAnchorElement> = async event => {
     onClickProp?.(event);
     if (!resolved) { event.preventDefault(); return; }
