@@ -2,46 +2,100 @@
 
 > Provider-free React SPA router with file-based routing and compile-time type-safe navigation. The navigation kernel is framework-free and can be driven by other view adapters through a `RouterEnv` platform seam.
 
-## Start Here
+This file is dual-valid: links in **In this package** are relative and
+resolve inside `node_modules/clear-safe-router/`; links in **In the
+repository** are absolute GitHub URLs and resolve from anywhere. Keeping the
+map versioned with the installed code matters — a repository copy describes
+head, this copy describes the version you installed.
 
-- [README](README.md): User-facing setup, route conventions, loaders, caching, blockers, actions, prefetching, scroll restoration, and deployment.
-- [Agent guide](AGENTS.md): Repository commands, architecture, core isolation rules, testing, and definition of done.
-- [Package manifest](package.json): Scripts, dependencies, peer dependencies, and published subpaths.
-- [Playground](playground/): Main manual test app; route tree is generated from `playground/routes`.
+## In this package
 
-## Public Entry Points
+- [README](README.md): User-facing setup, route conventions, loaders, caching,
+  blockers, actions, prefetching, scroll restoration, per-route document
+  titles, and deployment.
+- [Changelog](CHANGELOG.md): Release history — read the section for your
+  installed version before diagnosing behavior that differs from newer docs.
+- [Agent skill](skills/getting-started/SKILL.md): Setup, mental model, the
+  loading pipeline, and per-task references under
+  `skills/getting-started/references/` (routes and loaders, search params as
+  URL state, navigation/blocking/invalidation, optimistic mutations).
+  `npx clear-safe-router skill install` copies it into `.claude/skills/`.
+- [Type declarations](dist/types/): The published `.d.ts` surface —
+  `dist/types/index.d.ts` (React API), `dist/types/core/` (kernel types),
+  `dist/types/types.d.ts` (route options). Source files under `src/` are not
+  shipped; these declarations are the type-level truth for this version.
+- [Package manifest](package.json): Scripts, dependencies, peer dependencies,
+  published subpaths, and the shipped file list.
 
-- [React API](src/index.tsx): Root `clear-safe-router` barrel: `Router`, `Link`, route helpers, hooks, and public types.
-- [Headless core](src/core/index.ts): `clear-safe-router/core`; curated framework-free API for navigation, matching, loaders, guards, caching, actions, and state.
-- [Browser environment](src/browser-env.ts): `clear-safe-router/browser-env`; DOM implementation of `RouterEnv` reusable by non-React adapters.
-- [Vite plugin](src/vite-plugin/index.ts): `clear-safe-router/vite`; generates the route tree and typed route registry.
-- [Core build entry](src/core-entry.ts): Thin Rollup entry that re-exports `src/core`; contains no logic.
+## Public entry points
 
-## Architecture
+- `clear-safe-router` — React API (`Router`, `Link`, route helpers, hooks,
+  public types); types in `dist/types/index.d.ts`.
+- `clear-safe-router/core` — headless kernel: navigation, matching, loaders,
+  guards, caching, actions, state. Framework-free; types in
+  `dist/types/core/`.
+- `clear-safe-router/browser-env` — browser `RouterEnv` implementation,
+  reusable by non-React adapters.
+- `clear-safe-router/vite` — Vite plugin: generates the route tree and the
+  typed route registry.
+- `clear-safe-router/core-entry` is not a subpath — the kernel ships as
+  `kernel.js` behind the `/core` entry.
 
-- [Core kernel](src/core/): Framework-free code. It must not import React, Vite, DOM types, or use `window`, `document`, `history`, or `import.meta`.
-- [Platform seam](src/core/env.ts): `RouterEnv`, `nullEnv`, `setRouterEnv`, `getRouterEnv`, and structural DOM-free scroll types.
-- [Core types](src/core/types.ts): Framework-free route, loader, cache, snapshot, and typed-destination types. `TypedRouterRouteMap` lives here. `SearchSchema`/`SearchOfOptions` define the `validateSearch` typed-search contract.
-- [React adapter](src/runtime/index.ts): Wires `browserEnv`, installs the adapter prefetch hook, sets the dev warning flag, and re-exports core APIs.
-- [React hooks](src/runtime/hooks.ts): Adapter hooks over the core snapshot and stores.
-- [Router component](src/router.tsx): Mounts the router, subscribes to popstate through `RouterEnv`, and starts revalidation.
-- [Link component](src/link.tsx): Typed navigation, active/pending state, and prefetch behavior.
-- [Route rendering](src/route/): `createFileRoute`, `getRoute`, `Outlet`, lazy components, and route context.
-- [Route generator](scripts/generate-routes.mjs): Scans route files, validates conventions, writes `routeTree.gen.ts`, and augments `clear-safe-router/core`.
-- [Type contract](tests/types/routes.test.tsx): Compile-time checks for typed routes, params, loader data, navigation, and typed search (`validateSearch`).
+## In the repository
 
-## Route Registry
+- [Source tree](https://github.com/AndrewBubnov/clear-safe-router/tree/master/src):
+  kernel (`src/core`), React adapter (`src/runtime`, `src/router.tsx`,
+  `src/link.tsx`), route rendering (`src/route/`), Vite plugin
+  (`src/vite-plugin`).
+- [Agent guide (AGENTS.md)](https://github.com/AndrewBubnov/clear-safe-router/blob/master/AGENTS.md):
+  Repository commands, architecture, core isolation rules, testing, and
+  definition of done.
+- [Playground](https://github.com/AndrewBubnov/clear-safe-router/tree/master/playground):
+  Main manual test app; route tree is generated from `playground/routes`.
+- [Route generator](https://github.com/AndrewBubnov/clear-safe-router/blob/master/scripts/generate-routes.mjs):
+  Scans route files, validates conventions, writes `routeTree.gen.ts`, and
+  augments `clear-safe-router/core`.
+- [Type contract](https://github.com/AndrewBubnov/clear-safe-router/blob/master/tests/types/routes.test.tsx):
+  Compile-time checks for typed routes, params, loader data, navigation,
+  and typed search (`validateSearch`).
+
+## Architecture rules (both contexts)
+
+- `src/core` is framework-free. Platform behavior belongs in `RouterEnv`
+  implementations.
+- Update `RouterEnv`, `nullEnv`, `browserEnv`, and test memory envs together
+  when adding a platform method.
+- Keep `src/core/index.ts` curated; do not expose cache maps, refs, or
+  listener internals from the public core barrel.
+- Preserve the root `clear-safe-router` API. Prefer additive changes;
+  breaking changes require a major version.
+- `RouterEnv` and `routerConfig.onPrefetch` are process-global: one adapter
+  per process.
+- Router config props apply only when passed: an absent prop leaves current
+  configuration (including pre-mount `configureRouter()` values) untouched,
+  and removing a prop does not restore its default.
+- Route trees register by object identity: pass a new tree object to
+  re-register; in-place mutation of a registered tree is not picked up.
+- `routerConfig.warnOnUnmatchedRoutes` and
+  `routerConfig.warnOnHiddenChildren` default to `false`; the React adapter
+  enables both when `process.env.NODE_ENV !== 'production'` (the consumer's
+  bundler replaces it with the consumer's own mode — never use
+  `import.meta.env` in library code, the lib build bakes it).
+- `resetRouterState()` does not reset `RouterEnv` or `routerConfig`;
+  restore them explicitly in tests.
+
+## Route registry
 
 - Generated apps augment `clear-safe-router/core`, not the root module.
-- The root API re-exports core types, so `Link`, `useNavigate`, and route hooks remain typed from `clear-safe-router`.
-- Do not hand-edit `playground/routeTree.gen.ts`; run `npm run router:generate`.
-- Route conventions: `__root.tsx` is required; `index.tsx`, `route.tsx`, `$param.tsx`, and `$.tsx` are supported. See the README for the full table.
+- The root API re-exports core types, so `Link`, `useNavigate`, and route
+  hooks remain typed from `clear-safe-router`.
+- Do not hand-edit a generated `routeTree.gen.ts`; regenerate it (Vite
+  plugin, CLI `clear-safe-router generate`, or `npm run router:generate` in
+  the repository).
+- Route conventions: `__root.tsx` is required; `index.tsx`, `route.tsx`,
+  `$param.tsx`, and `$.tsx` are supported. See the README for the full table.
 
-## Agent Skills
-
-- [getting-started skill](https://github.com/AndrewBubnov/clear-safe-router/blob/master/skills/getting-started/SKILL.md): SKILL.md for AI coding agents — setup, mental model, the loading pipeline, and per-task references (routes and loaders, search params as URL state including `validateSearch`, navigation/blocking/invalidation). The source of truth lives in `skills/` (shipped in the npm tarball; `npx clear-safe-router skill install` copies it into `.claude/skills/`).
-
-## Development
+## Development (repository only — requires a checkout)
 
 ```bash
 npm install
@@ -64,14 +118,7 @@ npx tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler \
   --strict --skipLibCheck --lib ES2022 --types node src/core/index.ts
 ```
 
-## Core Rules
-
-- `src/core` is framework-free. Platform behavior belongs in `RouterEnv` implementations.
-- Update `RouterEnv`, `nullEnv`, `browserEnv`, and test memory envs together when adding a platform method.
-- Keep `src/core/index.ts` curated; do not expose cache maps, refs, or listener internals from the public core barrel.
-- Preserve the root `clear-safe-router` API. Prefer additive changes; breaking changes require a major version.
-- `RouterEnv` and `routerConfig.onPrefetch` are process-global: one adapter per process.
-- `routerConfig.warnOnUnmatchedRoutes` and `routerConfig.warnOnHiddenChildren` default to `false`; the React adapter enables both when `process.env.NODE_ENV !== 'production'` (the consumer's bundler replaces it with the consumer's own mode — never use `import.meta.env` in library code, the lib build bakes it).
-- Core tests use `// @vitest-environment node`; React adapter tests use the default jsdom environment.
-- `resetRouterState()` does not reset `RouterEnv` or `routerConfig`; restore them explicitly in tests.
-- Do not commit `dist/`, `dist-playground/`, coverage, Playwright reports, or test results.
+- Core tests use `// @vitest-environment node`; React adapter tests use
+  the default jsdom environment.
+- Do not commit `dist/`, `dist-playground/`, coverage, Playwright reports,
+  or test results.
