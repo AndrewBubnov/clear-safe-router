@@ -2,6 +2,18 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.1.2
+
+### Documentation
+
+- **README and the shipped skill now link `llms.txt`.** The map shipped
+  in the tarball since 3.1.1 but nothing pointed to it — discovery only
+  worked for agents that listed the package directory. The AI-agents
+  header in README and the skill's API discovery section now reference
+  it, closing the README → llms.txt → skill chain. The README header's
+  skill link also pointed at `blob/main`; corrected to `blob/master`,
+  the repository's default branch.
+
 ## 3.1.1
 
 ### Fixed
