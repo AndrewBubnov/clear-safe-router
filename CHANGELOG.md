@@ -2,6 +2,23 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.1.0
+
+### Added
+
+- **Per-route document title.** Routes can declare a `title` option —
+  a static string or a function of `{ params, search, context }` — and
+  `<Router>` accepts a `defaultTitle` fallback. On every successful
+  navigation commit the deepest matched route declaring a title wins
+  over parents and `defaultTitle`, and `document.title` is updated;
+  pending and failed navigations keep the previous page's title, and the
+  shell title captured at mount is restored on unmount. Deliberately
+  title-only: no meta/link/script management (client-side meta tags are
+  invisible to social scrapers and only second-wave indexed by search
+  engines, while the title is what tabs, history walk and screen readers
+  use). Measured cost: +735 bytes raw / +170 bytes gzip in the React
+  entry, kernel unchanged.
+
 ## 3.0.2
 
 ### Documentation
