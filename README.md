@@ -302,6 +302,7 @@ import { routeTree } from './routeTree.gen';
 | `isAnimated` | `boolean` | `false` | Enable page transitions via the native View Transitions API |
 | `animationDuration` | `number` | browser default | Transition duration in ms |
 | `context` | `Record<string, unknown>` | `{}` | Initial router context. Passing a new object after mount merges it into the existing context |
+| `defaultTitle` | `string` | `undefined` | Document title used when no matched route declares a `title`. Route titles override it; with neither, the title is left untouched |
 | `defaultStaleTime` | `number` | `0` | Default time before cached loader data is considered stale |
 | `defaultRetry` | `number \| { count, delay }` | `undefined` | Default revalidation retry policy |
 | `defaultPrefetch` | `'hover' \| 'render' \| 'viewport' \| 'none' \| 'auto'` | `'hover'` | Default prefetch strategy for `Link`s. `'auto'` resolves at hover-time: `hover` on desktop, `viewport` on mobile |
@@ -324,6 +325,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | Option | Type | Description |
 |--------|------|-------------|
 | `component` | `ComponentType \| LazyComponent` | The route's element. Plain functions, `React.memo`/`forwardRef` wrappers, `React.lazy` and the router's `lazy()` all work. Omitted on parent routes: an implicit `<Outlet />` renders the child automatically. **With a `component`, rendering `<Outlet />` is on you** — children don't render without it (a dev warning fires) |
+| `title` | `string \| (args) => string` | Document title for this route (`document.title`), applied when a navigation commits successfully. The deepest matched route declaring one wins over parents and `defaultTitle`; a function receives `{ params, search, context }`. Pending and failed navigations leave the previous title in place |
 | `layout` | `ComponentType<{ children }>` | Wraps this route's content — see [Layouts](#layouts) |
 | `validateSearch` | `{ parse(raw: Record<string, string \| string\[\]>): Output; serialize(value: Output): Record<string, string \| number \| boolean \| null \| undefined \| (string \| number)\[\]> }` | Typed search contract (repeated keys arrive as arrays, arrays serialize back) — see [Typed search (`validateSearch`)](#typed-search-validatesearch) |
 | `loader` | `({ params, search, context, signal, attempt, location }) => unknown \| Promise<unknown>` | Loads the route's data. Runs top-down (parent first), before the route renders. Note: repeated query keys collapse to their last value in `search` — if a key can repeat, read it in `validateSearch.parse` (it receives arrays) |

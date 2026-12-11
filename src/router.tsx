@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { RouteMatchRoot, RouteOutlet, reportHiddenChildren } from "./route";
 import {
   configureRouter,
@@ -14,6 +14,7 @@ import {
 import type { RouterProps } from "./types";
 import { getRouterEnv } from "./core/env";
 import { routerConfig } from "./core/config";
+import { contextStore } from "./core/state";
 
 /** The notFound view has no matched route, so no ScrollRestore runs inside
  * RouteOutlet — an unseen location should still start at the top. */
@@ -45,6 +46,7 @@ export const Router = ({
   revalidateOnFocus,
   revalidateOnReconnect,
   context,
+  defaultTitle,
   enableCacheSnapshot,
 }: RouterProps) => {
   const state = useRouterSnapshot();
@@ -127,6 +129,36 @@ export const Router = ({
   useEffect(() => {
     reportHiddenChildren(state);
   }, [state]);
+  // Document title from the matched chain, applied on successful commits
+  // only (pending/error keep the previous page's title). The deepest route
+  // declaring `title` wins; defaultTitle is the fallback; with neither, the
+  // title (usually the shell's) is left untouched. The shell title is
+  // captured on mount and restored on unmount.
+  const initialTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (initialTitleRef.current === null && typeof document !== "undefined")
+      initialTitleRef.current = document.title;
+    return () => {
+      if (initialTitleRef.current !== null && typeof document !== "undefined")
+        document.title = initialTitleRef.current;
+    };
+  }, []);
+  useEffect(() => {
+    if (state.status !== "active" || typeof document === "undefined") return;
+    const titled = [...state.matches].reverse().find(match => match.route.options.title !== undefined);
+    const option = titled?.route.options.title;
+    const value =
+      option === undefined
+        ? defaultTitle
+        : typeof option === "function"
+          ? option({
+              params: titled!.params,
+              search: Object.fromEntries(new URLSearchParams(state.location.search)),
+              context: contextStore.getState(),
+            })
+          : option;
+    if (value !== undefined && document.title !== value) document.title = value;
+  }, [state, defaultTitle]);
   if (state.matches.length === 0) {
     if (state.status === "idle" || state.status === "pending")
       return <>{pendingFallback ?? null}</>;

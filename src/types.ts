@@ -12,6 +12,7 @@ import {
   type RouteId,
   type RouteLogicOptions,
   type RouteMatch as CoreRouteMatch,
+  type SearchParams,
   type RouteStatus,
   type RouterSnapshot as CoreRouterSnapshot,
   type ScrollRestorationBehavior,
@@ -64,12 +65,23 @@ export type {
 
 export type LazyComponent = { readonly [LAZY_MARKER]: true; importFn: () => Promise<{ default: ComponentType }> };
 
+/** Arguments for a route's dynamic `title`: the matched params, the raw
+ * (collapsed) search record like loader args, and the router context. */
+export type RouteTitleArgs<P extends Record<string, string> = Record<string, string>> = {
+  params: P;
+  search: SearchParams;
+  context: Record<string, unknown>;
+};
 /** The full route options a route file may declare: kernel logic + view fields. */
 export type FileRouteOptions<P extends Record<string, string> = Record<string, string>> = RouteLogicOptions<P> & {
   component?: ComponentType | LazyComponent;
   layout?: ComponentType<{ children: ReactNode }>;
   pendingFallback?: ReactNode;
   errorFallback?: ComponentType<{ error: Error }> | LazyComponent;
+  /** Document title for this route, applied on successful navigation commits.
+   * The deepest matched route declaring one wins; a function receives the
+   * match params, raw search and router context. */
+  title?: string | ((args: RouteTitleArgs<P>) => string);
 };
 /** The route's guaranteed-shape search read type: the schema's `parse` return
  * when the route declares `validateSearch`, the raw string record otherwise. */
@@ -222,6 +234,9 @@ export type RouterProps = {
   revalidateOnFocus?: boolean;
   revalidateOnReconnect?: boolean;
   context?: Record<string, unknown>;
+  /** Title applied when no matched route declares one. Routes with a `title`
+   * option override it on their commits; absent both, the title is left as is. */
+  defaultTitle?: string;
   enableCacheSnapshot?: boolean;
 };
 

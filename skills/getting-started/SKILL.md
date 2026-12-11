@@ -67,7 +67,8 @@ The whole surface, one line each — details live in the references (load by
 
 - **Routing** — file-based routes (`__root`, `index`, `route.tsx` sections,
   `$param`, `$.tsx` catch-all), `layout` + `<Outlet />` nesting, lazy
-  components (a failed chunk load retries on the next mount), compile-time
+  components (a failed chunk load retries on the next mount), per-route
+  document `title`, compile-time
   typed navigation (`NavigateTarget` checked against
   the generated route registry).
 - **Loader caching** — per route id + the URL portion the route consumes +
