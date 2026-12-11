@@ -202,7 +202,9 @@ router-comparison build:
 
 ## API discovery
 
-Inside an installed package, inspect `dist/types/index.d.ts` (the public React API
+The package root also ships `llms.txt` — a compact dual-valid map (package-
+relative links that resolve inside `node_modules`, absolute repository links)
+for first-pass orientation. Inside an installed package, inspect `dist/types/index.d.ts` (the public React API
 surface), then `dist/types/core/types.d.ts` for route options, `LoaderArgs`
 and hook signatures, and `dist/types/types.d.ts` for `FileRouteOptions`. In
 the GitHub repository the same types live at `src/index.tsx`,

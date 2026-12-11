@@ -6,10 +6,12 @@
 > **AI agents:** this package ships an Agent Skill with setup recipes, the loading
 > pipeline and per-task references — route any task about this library there first.
 > Read
-> [`skills/getting-started/SKILL.md`](https://github.com/AndrewBubnov/clear-safe-router/blob/main/skills/getting-started/SKILL.md),
+> [`skills/getting-started/SKILL.md`](https://github.com/AndrewBubnov/clear-safe-router/blob/master/skills/getting-started/SKILL.md),
 > or from the installed package run `npx clear-safe-router skill` to print it,
 > or `npx clear-safe-router skill install` to copy it into your agent's skills
 > directory (`.claude/skills/` by default, `--to` overrides the target).
+> A compact map of the package also ships as [`llms.txt`](llms.txt) — entry
+> points, architecture rules and links, versioned with the installed code.
 
 A provider-free React SPA router with **file-based routing** and **compile-time type-safe navigation** — nested routes, typed `Link` and hooks, loaders with caching, actions, blockers, prefetching, and scroll restoration, all wired up by a small Vite plugin.
 
