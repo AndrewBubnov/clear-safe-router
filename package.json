@@ -44,6 +44,7 @@
   "files": [
     "dist",
     "CHANGELOG.md",
+    "llms.txt",
     "skills",
     "bin",
     "scripts/generate-routes.mjs",
