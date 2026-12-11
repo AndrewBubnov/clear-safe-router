@@ -2,6 +2,22 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.1.1
+
+### Fixed
+
+- **`llms.txt` now ships in the package tarball**, restructured to be
+  dual-valid for package and repository readers: package-owned content
+  (README, CHANGELOG, the shipped skill, `dist/types` declarations)
+  links relatively and resolves inside `node_modules` at the installed
+  version; repository-only content (source, AGENTS.md, playground)
+  links by absolute `master`-branch URLs; the Development section is
+  explicitly marked repository-only. One file, no publish-time
+  generation — the map stays versioned with the installed code, which
+  is the point of shipping it: agents work inside `node_modules`, where
+  a repository copy is unreachable and describes head instead of the
+  installed version.
+
 ## 3.1.0
 
 ### Added
