@@ -54,6 +54,48 @@ the external cache refetch (step 4); a failure rolls the optimistic write back
 `useMutation({ mutationFn, onMutate, onError })` is the idiomatic shell for the
 same steps — `onMutate` holds steps 1–2, `onError` step 5.
 
+## Without an external cache (router cache only)
+
+No TanStack needed: keep the optimistic value as **component-local override
+state keyed by entity**, render `override[key] ?? loaderValue`, and let the
+action's automatic invalidation confirm it:
+
+```tsx
+const { run, isPending } = useRouteActionState('setPriority');
+const [override, setOverride] = useState<Record<string, string>>({});
+const shown = override[invoice.id] ?? invoice.priority;
+const change = async (next: string) => {
+  setOverride(prev => ({ ...prev, [invoice.id]: next }));
+  try {
+    await run({ id: invoice.id, priority: next });
+  } finally {
+    // Success: run() resolves only after the action's automatic
+    // invalidation has landed the refetched (confirmed) value, so dropping
+    // the override reveals it. Failure: the loader value was never touched,
+    // dropping the override is the rollback. Delete only this entity's key.
+    setOverride(prev => {
+      const { [invoice.id]: _dropped, ...rest } = prev;
+      return rest;
+    });
+  }
+};
+```
+
+Rules of this variant:
+
+- **Per-key functional updates only.** Never replace the whole override map
+  with a snapshot taken at click time — a second row's in-flight override
+  would be lost when the first settles.
+- **Disable the row's controls while its run is in flight** (`isPending` is
+  per hook instance: one hook per row component, or track the pending id in
+  the parent).
+- **Overrides are screen-local.** Other screens do not flash the optimistic
+  value; they converge when their own route is invalidated (automatic only
+  for the action's route — list the others explicitly). Cross-screen
+  optimistic needs a shared cache, which is the external-cache recipe above.
+- The action still runs server-side if the component unmounts mid-flight;
+  its automatic invalidation refreshes the cache regardless of the override.
+
 ## Rules that prevent the classic failures
 
 - **Invalidate facts, not URLs.** `queryClient.invalidateQueries({ queryKey })`
