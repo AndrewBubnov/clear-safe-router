@@ -40,6 +40,21 @@ ids are unique, dynamic params use `$name`. `npm run router:generate` (or the
 Vite plugin, automatic in dev/build) regenerates `routeTree.gen.ts`; the tree
 augments `clear-safe-router/core` for compile-time typed navigation.
 
+File → expected id (copy these literally — a mismatched id is only caught
+when the generator runs, not by the editor):
+
+| File | `createFileRoute` id | URL |
+|---|---|---|
+| `__root.tsx` (routes root) | `'__root__'` | — (root layout) |
+| `index.tsx` (routes root) | `'/'` | `/` |
+| `users/index.tsx` | `'/users/'` | `/users` |
+| `users/route.tsx` | `'/users'` | `/users` (section wrapper) |
+| `users/$userId.tsx` | `'/users/$userId'` | `/users/:userId` |
+| `$.tsx` (routes root) | `'/$'` | `/*` (catch-all) |
+
+Note the index row: `/users` (section route) and `/users/` (its index child)
+share a URL but are distinct ids with distinct components and cache entries.
+
 ## Layouts and nesting
 
 - `layout: Component` on a route (or a `route.tsx` section) wraps the section
