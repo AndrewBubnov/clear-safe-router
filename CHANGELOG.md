@@ -2,6 +2,39 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.2.0
+
+### Added
+
+- **Default export from `clear-safe-router/vite`.** The plugin factory is
+  now also the entry's default export (the named `clearSafeRouter` export
+  stays), so configs using the conventional default import no longer fail
+  at startup.
+- **`urlSearchParams` in loader, guard, `afterLoad`, action and `title`
+  args.** The existing `search` record keeps its collapsed shape
+  (repeated keys resolve to the last value); the new field is the raw
+  `URLSearchParams` for the same query, so multi-value reads use
+  `getAll(...)` directly instead of re-parsing `location.search`.
+
+### Fixed
+
+- **A chained retry right after a failed revalidation now reloads.**
+  Same-turn invalidations share one loader run; a failed run was retained
+  for one extra macrotask like successful ones, so
+  `await invalidate(path); await invalidate(path)` rode the failure
+  instead of retrying. Failed runs are now released immediately;
+  successful-run coalescing is unchanged.
+
+### Documentation
+
+- The skill's routes reference now carries the file → expected route id
+  table (`__root__`, `/$`, trailing-slash folder indexes), so ids are
+  copied literally instead of discovered through generator error cycles.
+- The skill's optimistic-mutations reference gains the router-cache-only
+  recipe (component-local override keyed by entity + automatic action
+  invalidation), for apps without an external cache such as TanStack
+  Query.
+
 ## 3.1.2
 
 ### Documentation
