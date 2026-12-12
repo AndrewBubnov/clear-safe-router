@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { clearSafeRouter } from '../../src/vite-plugin/index';
+import clearSafeRouterDefault, { clearSafeRouter } from '../../src/vite-plugin/index';
 
 type PluginHooks = {
   configResolved: (config: { root: string }) => void;
@@ -69,6 +69,12 @@ afterEach(() => {
 });
 
 describe('clearSafeRouter vite plugin', () => {
+  it('also exposes the plugin factory as the default export', () => {
+    // Vite plugin conventions (and many configs/templates) use a default
+    // import; a named-only export breaks those configs at startup.
+    expect(clearSafeRouterDefault).toBe(clearSafeRouter);
+  });
+
   it('generates the route tree on buildStart', async () => {
     const plugin = makePlugin();
     plugin.configResolved({ root: rootDir });

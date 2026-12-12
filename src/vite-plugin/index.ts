@@ -108,3 +108,4 @@ export const clearSafeRouter = (options: TypedRouterPluginOptions = {}): Plugin 
     },
   };
 };
+export default clearSafeRouter;
