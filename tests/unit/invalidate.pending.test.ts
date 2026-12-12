@@ -65,4 +65,31 @@ describe('invalidate during a pending navigation', () => {
     expect(snapshot().data.get('/section/item|/section/item')).toBe('leaf-data');
     expect(snapshot().status).toBe('active');
   });
+
+  it('a chained retry right after a failed revalidation starts a fresh run', async () => {
+    let calls = 0;
+    let failNext = false;
+    const loader = vi.fn(async () => {
+      calls++;
+      if (failNext) {
+        failNext = false;
+        throw new Error('revalidation failed');
+      }
+      return `item-v${calls}`;
+    });
+    setRouterConfig(root([node('/item', '/item', { loader, component: () => null })]));
+    await navigate('/item');
+    expect(snapshot().data.get('/item|/item')).toBe('item-v1');
+
+    failNext = true;
+    await invalidate('/item');
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(snapshot().status).toBe('error');
+
+    // Same turn, chained await: the retry must not ride the failed run.
+    await invalidate('/item');
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().data.get('/item|/item')).toBe('item-v3');
+  });
 });

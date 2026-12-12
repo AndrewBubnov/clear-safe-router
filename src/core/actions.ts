@@ -180,14 +180,23 @@ export const navigate = async (
 const invalidationRuns = new Map<string, Promise<unknown>>();
 const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
   invalidationRuns.set(key, run);
-  const release = () => {
-    setTimeout(() => {
-      if (invalidationRuns.get(key) === run) invalidationRuns.delete(key);
-    }, 0);
-  };
   // Both handlers provided, so the ignored derived promise never reports an
   // unhandled rejection for runs that fail.
-  run.then(release, release);
+  run.then(
+    // Settled success: release one macrotask later, so same-turn chained
+    // invalidates still share this run.
+    () => {
+      setTimeout(() => {
+        if (invalidationRuns.get(key) === run) invalidationRuns.delete(key);
+      }, 0);
+    },
+    // Settled failure: release immediately. Retaining a failed run would
+    // make a chained retry right after it (same turn) ride the failure
+    // instead of starting a fresh load.
+    () => {
+      if (invalidationRuns.get(key) === run) invalidationRuns.delete(key);
+    },
+  );
 };
 /** The shared revalidation pass: every location's whole matched chain
  * (parent layouts first, leaf last), coalesced per cache key, results and
