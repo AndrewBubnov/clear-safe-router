@@ -6,9 +6,9 @@ metadata:
   library: 'clear-safe-router'
   framework: react
 sources:
-  - https://github.com/AndrewBubnov/clear-safe-router/blob/main/README.md
-  - https://github.com/AndrewBubnov/clear-safe-router/blob/main/playground/routes
-  - https://github.com/AndrewBubnov/clear-safe-router/blob/main/src/core/types.ts
+  - https://github.com/AndrewBubnov/clear-safe-router/blob/master/README.md
+  - https://github.com/AndrewBubnov/clear-safe-router/blob/master/playground/routes
+  - https://github.com/AndrewBubnov/clear-safe-router/blob/master/src/core/types.ts
 ---
 
 # clear-safe-router
