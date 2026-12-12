@@ -709,6 +709,7 @@ export const submitRouteAction = async (
   const args = {
     params: leaf.params,
     search: Object.fromEntries(new URLSearchParams(snapshot().location.search)),
+    urlSearchParams: new URLSearchParams(snapshot().location.search),
     context: contextStore.getState(),
     location: snapshot().location,
     setContext: (

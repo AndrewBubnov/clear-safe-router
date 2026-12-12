@@ -70,6 +70,7 @@ export type LazyComponent = { readonly [LAZY_MARKER]: true; importFn: () => Prom
 export type RouteTitleArgs<P extends Record<string, string> = Record<string, string>> = {
   params: P;
   search: SearchParams;
+  urlSearchParams: URLSearchParams;
   context: Record<string, unknown>;
 };
 /** The full route options a route file may declare: kernel logic + view fields. */

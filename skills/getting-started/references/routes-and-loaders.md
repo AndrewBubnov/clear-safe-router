@@ -81,7 +81,10 @@ loader: ({ params, search, context, signal, attempt, location }) => Promise<unkn
 
 - `params` — path params (`/users/$userId` → `{ userId }`).
 - `search` — plain object built from the URL query (multi-value keys collapse
-  to the last value; for multi-value reads use `location.search` directly).
+  to the last value).
+- `urlSearchParams` — the raw `URLSearchParams` for the same query: use
+  `getAll('status')` when a key can repeat, instead of re-parsing
+  `location.search` yourself.
 - `signal` — abort signal of the owning navigation; pass it to `fetch`.
 - `attempt` — 1-based retry attempt number.
 - `location` — the target `{ pathname, search, prevLocation? }`.

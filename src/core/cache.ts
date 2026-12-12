@@ -166,6 +166,7 @@ export const runLoader = (
       const value = await loader({
         params: match.params,
         search: Object.fromEntries(new URLSearchParams(location.search)),
+        urlSearchParams: new URLSearchParams(location.search),
         context: contextOverride ?? contextStore.getState(),
         signal: requestSignal,
         attempt: attempts,

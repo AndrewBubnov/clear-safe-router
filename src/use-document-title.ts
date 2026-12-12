@@ -29,6 +29,7 @@ export const useDocumentTitle = (state: RouterSnapshot, defaultTitle?: string) =
           ? option({
               params: titled!.params,
               search: Object.fromEntries(new URLSearchParams(state.location.search)),
+              urlSearchParams: new URLSearchParams(state.location.search),
               context: contextStore.getState(),
             })
           : option;

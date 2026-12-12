@@ -128,6 +128,26 @@ describe('validateSearch (headless core)', () => {
     expect(seen).toEqual({ q: 'hello', page: '3' });
   });
 
+  it('the loader also receives raw URLSearchParams for multi-value reads', async () => {
+    let seenSearch: unknown;
+    let seenParams: URLSearchParams | undefined;
+    const tree = [node('list', '/tasks', {
+      validateSearch: filtersSchema,
+      loader: ({ search, urlSearchParams }: { search: Record<string, string>; urlSearchParams: URLSearchParams }) => {
+        seenSearch = search;
+        seenParams = urlSearchParams;
+        return 'data';
+      },
+    })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?status=overdue&status=paid&q=x' });
+    // `search` keeps its long-standing collapsed shape…
+    expect(seenSearch).toEqual({ status: 'paid', q: 'x' });
+    // …while the raw accessor preserves every value in order.
+    expect(seenParams).toBeInstanceOf(URLSearchParams);
+    expect(seenParams!.getAll('status')).toEqual(['overdue', 'paid']);
+  });
+
   it('the schema parse sees repeated keys as arrays and serialize writes them back', async () => {
     let seen: RawSearchParams | undefined;
     const tree = [node('list', '/tasks', {

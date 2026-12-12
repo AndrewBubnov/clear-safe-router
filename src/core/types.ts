@@ -57,6 +57,10 @@ export type RouterLocation = { pathname: string; search: string; state?: unknown
 export type LoaderArgs<P extends Record<string, string> = Record<string, string>> = {
   params: P;
   search: SearchParams;
+  /** Raw query accessor preserving repeated keys (e.g. `?tag=a&tag=b`):
+   * `search` collapses duplicates to the last value, this keeps them all
+   * via `getAll`. A fresh instance per call. */
+  urlSearchParams: URLSearchParams;
   context: Record<string, unknown>;
   signal: AbortSignal;
   attempt: number;

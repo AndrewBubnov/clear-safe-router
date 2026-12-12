@@ -174,6 +174,7 @@ export const loadLocation = async (
           await hook({
             params: match.params,
             search: Object.fromEntries(new URLSearchParams(location.search)),
+            urlSearchParams: new URLSearchParams(location.search),
             context: contextStore.getState(),
             // Same object as the eventual committed snapshot's location, so
             // guards and afterLoad hooks see identical shape (incl.
@@ -340,6 +341,7 @@ export const loadLocation = async (
           await hook({
             params: afterLoadLeaf.params,
             search: Object.fromEntries(new URLSearchParams(location.search)),
+            urlSearchParams: new URLSearchParams(location.search),
             context: contextStore.getState(),
             // Same object as the committed snapshot's location, so afterLoad
             // sees `prevLocation` like every other hook argument.
@@ -410,6 +412,7 @@ export const guardsAllowPrefetch = async (
       await hook({
         params,
         search: Object.fromEntries(new URLSearchParams(location.search)),
+        urlSearchParams: new URLSearchParams(location.search),
         context: localContext,
         location,
         signal,
