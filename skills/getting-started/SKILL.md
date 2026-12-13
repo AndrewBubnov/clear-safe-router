@@ -19,6 +19,15 @@ lives in a global store, components subscribe through hooks. One `<Router>` at
 the root, hooks anywhere. The kernel (`clear-safe-router/core`) is
 framework-free; all DOM access goes through a `RouterEnv` seam.
 
+Import traps worth one look upfront:
+
+| Need | Import from |
+|---|---|
+| `useRouteActionState` (programmatic actions) | `clear-safe-router` — **not** `react` (React 19's same-named `useActionState` is a different hook) |
+| `navigate` / `invalidate` outside React | `clear-safe-router/core` (inside components: `useNavigate` / `useInvalidate` / `Route.invalidate`) |
+| `resetRouterState` (tests) | `clear-safe-router/core` (also re-exported from the root) |
+| `redirect` | no root export — it is a `beforeLoad` argument, destructure it there |
+
 ## Setup
 
 Routes are files. The Vite plugin scans the routes directory and generates
