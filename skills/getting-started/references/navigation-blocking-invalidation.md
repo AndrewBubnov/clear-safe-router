@@ -133,6 +133,13 @@ idle warmup of the likely next screen): `const prefetch = usePrefetch()` —
 same guards, loader data and the lazy chunk in one flight. Route guards can veto prefetching (`beforeLoad` receives the
 prefetch attempt's own signal).
 
+**In tests, prefetch can eat one-shot failures.** A hover/render prefetch
+may consume a mock's one-shot failure (`failureMode=next`-style switches)
+before the scenario's own request runs, flipping the outcome. When a case
+asserts failure order or consumption, disable prefetch for that case —
+`<Router defaultPrefetch="none">` or per-link `prefetch="none"` — or drain
+it by clearing mock call counters after the initial render settles.
+
 ## Actions (mutations)
 
 ```tsx
