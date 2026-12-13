@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const script = path.resolve('scripts/generate-routes.mjs');
@@ -83,5 +84,23 @@ describe('file route generator', () => {
     expect(contents).toContain('"/products/:id"');
     expect(contents).toContain('"/products/new"');
     expect(contents).toContain('"/*"');
+  });
+
+  it('exposes generateRoutes for in-process use (the clear-safe-router/generate subpath)', async () => {
+    const root = await createFixture({
+      '__root.tsx': route('__root__'),
+      'about.tsx': route('/about'),
+    });
+    const coreUrl = pathToFileURL(path.resolve('scripts/generate-routes-core.mjs')).href;
+    const { generateRoutes } = await import(coreUrl) as {
+      generateRoutes: (options: { root: string; routesDirectory: string; generatedFile: string }) => { routeCount: number };
+    };
+    const result = generateRoutes({
+      root,
+      routesDirectory: path.join(root, 'src/routes'),
+      generatedFile: path.join(root, 'src/routeTree.gen.ts'),
+    });
+    expect(result.routeCount).toBe(2);
+    expect(await readFile(path.join(root, 'src/routeTree.gen.ts'), 'utf8')).toContain('"/about"');
   });
 });

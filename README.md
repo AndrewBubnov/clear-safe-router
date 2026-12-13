@@ -133,6 +133,13 @@ npx clear-safe-router generate                    # src/routes → src/routeTree
 npx clear-safe-router generate --routes app/routes --out app/routeTree.gen.ts
 ```
 
+Programmatically (test setup, CI lint/model steps, sandboxes that forbid
+spawning the CLI), the same generator is importable in-process:
+`import { generateRoutes } from 'clear-safe-router/generate'` — paths
+resolve the same way, and the output is written only when its content
+actually changes (unchanged trees leave the generated file untouched,
+line endings preserved), so generation is safe to run on every setup.
+
 Resolution order for the generator: `CLEAR_ROUTER_ROOT` (what the Vite plugin
 sets) beats the process cwd. `CLEAR_ROUTER_ROUTES` / `CLEAR_ROUTER_OUTPUT`
 work the same way as the flags.

@@ -39,6 +39,10 @@
     "./vite": {
       "import": "./dist/vite-plugin/index.js",
       "types": "./dist/types/vite-plugin/index.d.ts"
+    },
+    "./generate": {
+      "types": "./scripts/generate-routes-core.d.mts",
+      "import": "./scripts/generate-routes-core.mjs"
     }
   },
   "files": [
@@ -48,7 +52,8 @@
     "skills",
     "bin",
     "scripts/generate-routes.mjs",
-    "scripts/generate-routes-core.mjs"
+    "scripts/generate-routes-core.mjs",
+    "scripts/generate-routes-core.d.mts"
   ],
   "bin": {
     "clear-safe-router": "bin/clear-safe-router.mjs"
