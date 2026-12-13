@@ -2,6 +2,38 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.3.0
+
+### Added
+
+- **`clear-safe-router/generate` subpath.** `generateRoutes` — the
+  in-process route generator the Vite plugin and CLI already use — is now
+  importable directly, with hand-written types. Non-Vite environments
+  (test setup, CI lint/model steps, sandboxes that forbid spawning the
+  CLI) no longer shell out or hand-write `routeTree.gen.ts`. Generation
+  is idempotent: output is written only when its content changes, line
+  endings preserved.
+- **`getRoute` accepts the bare spelling of index route ids in types.**
+  `getRoute('/invoices')` now typechecks and returns
+  `RouteApi<'/invoices/'>` — the runtime already canonicalized both
+  spellings, only the signature required the trailing-slash literal.
+  Canonical ids remain required in route files, the generator, and
+  `Link`/`navigate` destinations; unknown ids and trailing slashes on
+  non-index routes still fail compilation. `BareIndexRouteId` and
+  `CanonicalRouteId` types are exported.
+
+### Documentation
+
+- The shipped skill warns that test prefetch can consume one-shot mock
+  failures (`failureMode=next`-style switches) before the scenario's own
+  request, and how to disable or drain prefetch for such cases.
+- The shipped skill opens with an import-traps table (`useRouteActionState`
+  is this package's hook, not React's same-named one; `navigate`/
+  `invalidate`/`resetRouterState` outside React come from `/core`;
+  `redirect` has no root export).
+- Skill frontmatter source links now point at the `master` branch (the
+  repository's default branch).
+
 ## 3.2.0
 
 ### Added
