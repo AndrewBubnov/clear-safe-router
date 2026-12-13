@@ -36,6 +36,8 @@ describe('getRoute accepts the bare spelling of a trailing-slash index id (B5)',
     render(<Router routes={tree} />);
     await screen.findByText('Tasks: index-data');
     expect(TasksApi('/tasks/').useLoaderData).toBeTruthy();
+    // The returned API carries the canonical (trailing-slash) id.
+    expect((TasksApi('/tasks') as unknown as { id: string }).id).toBe('/tasks/');
   });
 
   it('setSearch on a bare index id updates the URL (canonical id resolution)', async () => {

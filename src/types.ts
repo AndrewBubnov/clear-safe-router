@@ -65,6 +65,20 @@ export type {
 
 export type LazyComponent = { readonly [LAZY_MARKER]: true; importFn: () => Promise<{ default: ComponentType }> };
 
+/** The bare (no trailing slash) spelling of every trailing-slash index
+ * route id in the registry — accepted alongside the canonical id by
+ * `getRoute`, mirroring the runtime canonicalization. The root index `/`
+ * has no bare form. */
+export type BareIndexRouteId = {
+  [K in RouteId]: K extends `${infer Base}/` ? (Base extends '' ? never : Base) : never;
+}[RouteId];
+/** The canonical id behind an accepted `getRoute` input: exact ids map to
+ * themselves, bare index spellings map to their trailing-slash id. */
+export type CanonicalRouteId<I> = I extends RouteId
+  ? I
+  : I extends string
+    ? (`${I}/` extends RouteId ? `${I}/` : never)
+    : never;
 /** Arguments for a route's dynamic `title`: the matched params, the raw
  * (collapsed) search record like loader args, and the router context. */
 export type RouteTitleArgs<P extends Record<string, string> = Record<string, string>> = {

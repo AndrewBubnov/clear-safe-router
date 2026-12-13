@@ -48,6 +48,13 @@ const apiLoaderData: { description: string; loads: number } = productRouteApi.us
 const apiLoaderDataWrongField: number = productRouteApi.useLoaderData().description;
 const apiErrors: { loaderError: Error | null; beforeLoadError: Error | null } = productRouteApi.useErrors();
 const apiStaticRoute = getRoute('/playground/settings');
+// The bare spelling of a trailing-slash index id is accepted and resolves
+// to the canonical id in the returned API's types.
+const bareIndexApi = getRoute('/probe/tasks');
+const bareIndexIdIsCanonical: '/probe/tasks/' = bareIndexApi.id;
+const bareIndexData: { count: number } = bareIndexApi.useLoaderData();
+// @ts-expect-error trailing slash is only canonicalized for index ids
+const slashedNonIndexApi = getRoute('/playground/settings/');
 // @ts-expect-error getRoute rejects unknown route IDs
 const unknownApiRoute = getRoute('/does-not-exist');
 // @ts-expect-error getRoute params are typed — a wrong property is a compile error
@@ -89,6 +96,11 @@ const freeFormSearchLink = <Link to="/playground/search" search={{ q: 'row', utm
 // SearchParams): wrong value types stay compile errors.
 declare module 'clear-safe-router/core' {
   interface TypedRouterRouteMap {
+    '/probe/tasks/': {
+      options: {
+        loader: () => { count: number };
+      };
+    };
     '/probe/identity-schema': {
       options: {
         validateSearch: {

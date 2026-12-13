@@ -1,5 +1,5 @@
-import type { FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId, SearchFor, SearchForId } from '../types';
-import { invalidate, readRouteData, updateRouteSearch, useRouteData } from '../runtime';
+import type { BareIndexRouteId, CanonicalRouteId, FileRouteDefinition, FileRouteOptions, ParamsFor, RouteApi, RouteId, SearchFor, SearchForId } from '../types';
+import { invalidate, readRouteData, resolveRouteId, updateRouteSearch, useRouteData } from '../runtime';
 import { useAction, useInvalidate, useRouteActionState } from '../hooks';
 
 type LoaderData<Options> = Options extends { loader: (...args: never[]) => infer Data } ? Awaited<Data> : unknown;
@@ -31,7 +31,12 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
   read: () => readRouteData(id) as ReturnType<FileRouteDefinition<Id, Options>['read']>,
 });
 
-export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
+// Accepts the canonical id and, for trailing-slash index routes, the bare
+// spelling (runtime canonicalization already resolved both); the returned
+// API is typed by — and its `id` carries — the canonical id. The generic
+// surface lives only in this declaration cast; the body reuses the proven
+// exact-id implementation below it.
+const getRouteImpl = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   id,
   useParams: () => useRouteData(id).params as ParamsFor<Id>,
   useSearch: () => useRouteData(id).search as SearchForId<Id>,
@@ -50,3 +55,7 @@ export const getRoute = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   // for code outside React render. The cast carries the registry types.
   read: () => readRouteData(id) as ReturnType<RouteApi<Id>['read']>,
 });
+export const getRoute = ((id: string) =>
+  getRouteImpl((resolveRouteId(id) ?? id) as RouteId)) as unknown as <const Input extends RouteId | BareIndexRouteId>(
+  id: Input,
+) => RouteApi<CanonicalRouteId<Input>>;

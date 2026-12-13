@@ -16,6 +16,7 @@ import {
   navigate,
   invalidate,
   prefetch,
+  resolveRouteId,
 } from "../core/actions";
 import { restoreScrollNow } from "../core/scroll";
 import { stopPolling } from "../core/navigate";
@@ -129,6 +130,7 @@ export {
   navigate,
   invalidate,
   prefetch,
+  resolveRouteId,
 };
 export {
   readRouteData,
