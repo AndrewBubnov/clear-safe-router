@@ -1104,7 +1104,7 @@ await invalidate('/notes', { staleOnly: true });    // only already-stale entrie
 await invalidate('/about', { force: false });       // cache-only (never fetch uncached paths)
 ```
 
-Returns `{ path, data, error }[]` — one entry per revalidated route. A successful revalidation of the active route also resets its status to `active`, so recovering from an error page is just `await invalidate()`. Pattern targets are always cache-only — they never fetch the pattern itself.
+Returns `{ path, data, error }[]` — one entry per revalidated route. A successful revalidation of the active route also resets its status to `active`, so recovering from an error page is just `await invalidate()`. Pattern targets are always cache-only — they never fetch the pattern itself. Pattern segments accept both spellings: `/post/$id` and `/post/:id` match the same cached entries.
 
 Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. The chain is matched at the target's own URL: descendants of the target (the detail routes below an invalidated section) are separate cache locations and are not included unless `{ withChildren: true }` widens the target to every cached descendant URL. A route action revalidates the same way (it invalidates its own path with `force: true`).
 
