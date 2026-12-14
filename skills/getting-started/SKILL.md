@@ -148,7 +148,8 @@ The whole surface, one line each — details live in the references (load by
   route component never mounts when its own loader/guard failed, so reading
   `loaderError` there is dead code (the trap for CRR migrants): handle failures
   in `errorFallback` (it receives `error` as a prop), or read them from a
-  layout / via `read()`. The built-in
+  parent layout / via `read()` (the failing route's own layout is skipped,
+  like while pending). The built-in
   fallback is deliberately text-only (no retry button, no translatable
   copy); a retry affordance is an app-level `errorFallback` whose button
   calls `invalidate()` (the `useInvalidate()` hook inside components) — it

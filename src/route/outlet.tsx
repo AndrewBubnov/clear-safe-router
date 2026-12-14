@@ -148,10 +148,13 @@ export const RouteOutlet = ({ index }: { index: number }) => {
       <ScrollRestore route={route} restoreKey={dataKey} />
       {/* The layout renders inside the depth provider so hooks declared on it
           (e.g. `useParams` in a shared layout) resolve to THIS route's level.
-          While the route's loader is pending the layout is skipped along with
-          the content: layouts routinely read the route's own loader data
-          (unguarded), so mounting them before the data commits crashes. */}
-      {pending ? pendingNode : Layout ? <Layout>{content}</Layout> : content}
+          While the route's loader is pending — or failed — the layout is
+          skipped along with the component: layouts routinely read the route's
+          own loader data (unguarded), so mounting them before the data
+          commits, or after it never arrives, crashes before the
+          pending/error fallback (rendered as `content`) can show. A PARENT
+          route's layout is unaffected: it wraps this level's error content. */}
+      {pending ? pendingNode : error ? content : Layout ? <Layout>{content}</Layout> : content}
     </MatchIndex.Provider>
   );
   return body;
