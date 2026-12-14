@@ -2,6 +2,18 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.4.2
+
+### Documentation
+
+- **The shipped skill's retry recipe now uses the `invalidate` prop.**
+  The routes reference still showed the pre-3.4.0 recipe (assemble the
+  retry via `useInvalidate()` inside the fallback component) while types
+  and README already documented the ready-made prop; both the reference
+  and the skill's loading-pipeline constraint now use
+  `ErrorFallbackProps` (`{ error, invalidate }`), with the hook variant
+  noted as still working.
+
 ## 3.4.1
 
 ### Fixed
