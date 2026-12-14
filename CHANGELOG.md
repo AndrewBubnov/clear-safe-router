@@ -2,6 +2,33 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.4.1
+
+### Fixed
+
+- **Descendants of a failed level are held back during error-recovery
+  revalidation.** After a parent loader recovered, the snapshot flipped
+  to `active` while descendant loaders had not run yet in that pass,
+  mounting a never-loaded leaf with `undefined` data and crashing to
+  the app-level boundary — the same symptom class as the 3.4.0 layout
+  fix, one level down (found by the comparison run). Recovery now keeps
+  the snapshot in `error` until the last loader-bearing match of the
+  chain has revalidated, and the pending gate covers descendants of a
+  failed level that have no data yet. Ancestors above the failed level
+  and the failed level's own error view are not gated.
+- **`isSameLocation` canonicalizes trailing slashes.** Routes match by
+  segments, so `/clients` and `/clients/` are the same location;
+  previously the strict string comparison made `invalidate()`'s
+  same-location check permanently false for index-route URLs (its
+  target canonicalization strips the trailing slash), silently skipping
+  snapshot updates on revalidation.
+
+### Documentation
+
+- README now states that `invalidate()` pattern segments accept both
+  spellings — `/post/$id` and `/post/:id` match the same cached entries
+  (previously only the `$` form was documented).
+
 ## 3.4.0
 
 ### Added
