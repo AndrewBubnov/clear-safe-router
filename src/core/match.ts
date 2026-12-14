@@ -204,8 +204,15 @@ export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Re
   return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search as string | WritableSearch) : split.search, state: target.state };
 };
 export const toError = (error: unknown) => error instanceof Error ? error : new Error(String(error));
+/** Pathname identity for location comparisons: routes match by segments
+ * (`splitPath` ignores trailing/duplicate slashes), so `/clients` and
+ * `/clients/` are the same location even though the authored strings differ
+ * — `invalidate()` canonicalizes its target without the trailing slash and
+ * would otherwise never recognize the index route's own location. */
+const canonicalPathname = (pathname: string) =>
+  pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>
-  a.pathname === b.pathname && canonicalSearch(a.search) === canonicalSearch(b.search);
+  canonicalPathname(a.pathname) === canonicalPathname(b.pathname) && canonicalSearch(a.search) === canonicalSearch(b.search);
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export const isVerticalScroll = (element: { scrollHeight: number; clientHeight: number } | null) => !!element && element.scrollHeight > element.clientHeight;
 export const parseCacheKey = (key: string) => { const separator = key.indexOf('|'); return { id: key.slice(0, separator), url: key.slice(separator + 1) }; };

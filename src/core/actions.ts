@@ -225,7 +225,17 @@ const revalidateLocations = async (
     // several withChildren locations. `withChildren` widens the cached-path
     // match to a prefix, so every descendant URL is revalidated at its own
     // location with its own params.
-    for (const match of matches) {
+    // Recovering from an error commit: keep the snapshot in `error` until
+    // the whole chain has revalidated. Flipping to `active` when the first
+    // (parent) match lands would mount descendant routes whose loaders have
+    // not run yet in this pass — with no data (the comparison run D-CSR-2).
+    const recoveringFromError = snapshot().status === "error";
+    const lastLoaderIndex = matches.reduce(
+      (last, candidate, index) => (candidate.route.options.loader ? index : last),
+      -1,
+    );
+    for (let matchIndex = 0; matchIndex < matches.length; matchIndex++) {
+      const match = matches[matchIndex]!;
       if (match !== leaf && !match.route.options.loader) continue;
       const key = routeKey(match.route, location);
       if (seen.has(key)) continue;
@@ -291,7 +301,12 @@ const revalidateLocations = async (
             ...previous,
             data,
             errors,
-            status: errors.size ? ("error" as const) : ("active" as const),
+            status:
+              recoveringFromError && matchIndex < lastLoaderIndex
+                ? ("error" as const)
+                : errors.size
+                  ? ("error" as const)
+                  : ("active" as const),
           };
         });
         loaderErrors.delete(match.route.id);

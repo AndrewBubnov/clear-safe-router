@@ -166,6 +166,8 @@ describe('isSameLocation', () => {
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=2' })).toBe(true);
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=3' })).toBe(false);
     expect(isSameLocation({ pathname: '/x', search: '?a' }, { pathname: '/x', search: '?a=' })).toBe(true);
+    // Routes match by segments, so a trailing slash is not a different location.
+    expect(isSameLocation({ pathname: '/clients/', search: '' }, { pathname: '/clients', search: '' })).toBe(true);
   });
 });
 

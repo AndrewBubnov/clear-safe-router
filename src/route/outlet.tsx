@@ -117,7 +117,22 @@ export const RouteOutlet = ({ index }: { index: number }) => {
   const defaults = useContext(DefaultsContext);
   const error = route ? state.errors.get(route.id) : undefined;
   const loading = state.status === 'pending' || state.status === 'optimistic';
-  const pending = !!route && loading && !!route.options.loader && dataForRoute === undefined;
+  // Pending also covers descendants of a failed level during error recovery:
+  // after the failed ancestor revalidates successfully its error clears
+  // while descendants that never loaded are still in flight — their snapshot
+  // status is kept `error` until the chain finishes (see revalidateLocations),
+  // and mounting them with undefined data crashes exactly like mounting
+  // during pending does. Ancestors of the failed level and the failed level
+  // itself (its error view) are not gated.
+  const pending =
+    !!route &&
+    !!route.options.loader &&
+    dataForRoute === undefined &&
+    !error &&
+    (loading ||
+      (state.status === 'error' &&
+        index > 0 &&
+        state.matches.slice(0, index).some(ancestor => ancestor.route.options.loader)));
   const pendingNode = route?.options.pendingFallback ?? defaults.pendingFallback ?? null;
   const matchesLength = state.matches.length;
   // Element identity is kept stable across data-only updates (e.g. polling ticks) so the
