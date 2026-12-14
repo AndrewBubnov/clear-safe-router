@@ -1,5 +1,5 @@
 import { Suspense, useContext, useLayoutEffect, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import { restoreScrollNow, useRouterSnapshot } from '../runtime';
+import { restoreScrollNow, routerRuntime, useRouterSnapshot } from '../runtime';
 import { dataStore } from '../core/state';
 import { routeKey } from '../core/state';
 import { snapshot } from '../core/state';
@@ -126,7 +126,7 @@ export const RouteOutlet = ({ index }: { index: number }) => {
     if (!match || !route) return null;
     if (error) {
       const ErrorView = resolveComponent(route.options.errorFallback) ?? resolveComponent(defaults.errorFallback);
-      return ErrorView ? <Suspense fallback={pendingNode}><ErrorView error={error} /></Suspense> : <p role="alert">{error.message}</p>;
+      return ErrorView ? <Suspense fallback={pendingNode}><ErrorView error={error} invalidate={() => routerRuntime.invalidate()} /></Suspense> : <p role="alert">{error.message}</p>;
     }
     if (pending) return pendingNode;
     const Component = resolveComponent(route.options.component);

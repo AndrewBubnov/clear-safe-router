@@ -305,7 +305,7 @@ import { routeTree } from './routeTree.gen';
 | `routes` | `RouteNode` | required | The generated `routeTree`. Registration is by object identity (matching and id-lookup tables are compiled per tree object): pass a new tree object to re-register — mutating the passed tree in place is not picked up |
 | `notFound` | `ReactNode` | `<p>Not found</p>` | Rendered when no route matches the URL |
 | `pendingFallback` | `ReactNode` | `undefined` | Global fallback shown while the first navigation is pending |
-| `errorFallback` | `ComponentType<{ error: Error }>` | `undefined` | Global error view for routes without their own `errorFallback`; without either, a built-in `<p role="alert">` shows the message |
+| `errorFallback` | `ComponentType<ErrorFallbackProps>` | `undefined` | Global error view for routes without their own `errorFallback`; without either, a built-in `<p role="alert">` shows the message. Receives `{ error, invalidate }` — `invalidate()` is the ready-made retry |
 | `errorBoundary` | `ComponentType<{ children }>` | `undefined` | Custom error boundary around the route tree (catches render-time errors) |
 | `maxCacheSize` | `number` | `100` | Maximum cached loader entries; the least recently used entry is evicted when the limit is reached (the active route's entry is never evicted) |
 | `isAnimated` | `boolean` | `false` | Enable page transitions via the native View Transitions API |
@@ -342,7 +342,7 @@ The single export a route file provides. `id` is the file's route ID; the type l
 | `afterLoad` | `({ params, search, context, location }) => void \| Promise<void>` | Runs after a successful navigation to this route. `location` matches the committed snapshot, including `prevLocation`. Failures are logged with the route id, they do not fail the navigation |
 | `actions` | `(args) => Record<string, (data) => unknown \| Promise<unknown>>` | Route mutations — see [Route Actions](#route-actions) |
 | `pendingFallback` | `ReactNode` | Shown while this route's loader (or first data load) is pending. The gate covers the whole route level: the route's `layout` is not mounted either while its loader data is pending, so a layout reading its own `useLoaderData()` only ever renders with the data in hand — no guard needed. Reading a DIFFERENT route's data (a parent layout reading its child's) can still be `undefined` while that route loads |
-| `errorFallback` | `ComponentType<{ error }>` \| `LazyComponent` | Error view for this route's loader/`beforeLoad` errors |
+| `errorFallback` | `ComponentType<ErrorFallbackProps>` \| `LazyComponent` | Error view for this route's loader/`beforeLoad` errors; receives `{ error, invalidate }` for a ready-made retry |
 | `staleTime` | `number` | ms before cached data is stale. `Infinity` keeps it fresh until invalidated, evicted or garbage-collected |
 | `gcTime` | `number` | ms an unused cache entry survives after navigating away before being garbage-collected |
 | `externalCache` | `boolean` | Marks routes whose data is owned by an external cache: the router cache stores values but never claims freshness — prefetch and navigation entries alike are always stale, so the loader re-runs on every navigation. Declared on a section route and inherited by children; a child can opt out with `false` |
@@ -1024,7 +1024,7 @@ Every route's API exposes its own loader failures — typed per route, no depth 
 const { loaderError, beforeLoadError } = Route.useErrors();
 ```
 
-**Where this can actually be read:** when a route's own loader or `beforeLoad` fails, the route component is not rendered at all — its `errorFallback` (or the router-level / built-in fallback) replaces it. Reading `loaderError` inside that component is therefore dead code. Read failures where something still mounts: in the route's `errorFallback` (which also receives `error` as a prop), in a parent layout (parent layouts still render around the error view; the failing route's own layout is skipped, like while pending), or imperatively via `getRoute(id).read()`.
+**Where this can actually be read:** when a route's own loader or `beforeLoad` fails, the route component is not rendered at all — its `errorFallback` (or the router-level / built-in fallback) replaces it. Reading `loaderError` inside that component is therefore dead code. Read failures where something still mounts: in the route's `errorFallback` (which also receives `error` and a ready-made `invalidate` retry as props), in a parent layout (parent layouts still render around the error view; the failing route's own layout is skipped, like while pending), or imperatively via `getRoute(id).read()`.
 
 The same is available imperatively via `getRoute(id).useErrors()`. There is deliberately no global `useParams()`/`useLoaderState()`: inside the route tree every component reads its own level through `Route.*`, which is always typed and always the route you meant.
 

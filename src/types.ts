@@ -87,12 +87,19 @@ export type RouteTitleArgs<P extends Record<string, string> = Record<string, str
   urlSearchParams: URLSearchParams;
   context: Record<string, unknown>;
 };
+/** Props every error fallback receives: the failure, plus a ready retry —
+ * `invalidate` revalidates the current route (no-arg form), the same call a
+ * retry button would otherwise have to assemble via `useInvalidate()`. */
+export type ErrorFallbackProps = {
+  error: Error;
+  invalidate: () => Promise<InvalidateResult[]>;
+};
 /** The full route options a route file may declare: kernel logic + view fields. */
 export type FileRouteOptions<P extends Record<string, string> = Record<string, string>> = RouteLogicOptions<P> & {
   component?: ComponentType | LazyComponent;
   layout?: ComponentType<{ children: ReactNode }>;
   pendingFallback?: ReactNode;
-  errorFallback?: ComponentType<{ error: Error }> | LazyComponent;
+  errorFallback?: ComponentType<ErrorFallbackProps> | LazyComponent;
   /** Document title for this route, applied on successful navigation commits.
    * The deepest matched route declaring one wins; a function receives the
    * match params, raw search and router context. */
@@ -229,7 +236,7 @@ export type RouterProps = {
   routes: RouteNode;
   notFound?: ReactNode;
   pendingFallback?: ReactNode;
-  errorFallback?: ComponentType<{ error: Error }>;
+  errorFallback?: ComponentType<ErrorFallbackProps>;
   maxCacheSize?: number;
   isAnimated?: boolean;
   animationDuration?: number;

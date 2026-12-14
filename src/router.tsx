@@ -137,7 +137,7 @@ export const Router = ({
       const error = state.errors.values().next().value;
       if (error) {
         const ErrorView = errorFallback;
-        return <ErrorView error={error} />;
+        return <ErrorView error={error} invalidate={() => routerRuntime.invalidate()} />;
       }
     }
     return <NotFoundView>{notFound}</NotFoundView>;

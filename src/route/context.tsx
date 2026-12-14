@@ -1,6 +1,7 @@
 import { createContext, type ComponentType, type ReactNode } from 'react';
+import type { ErrorFallbackProps } from '../types';
 
-export type RouterDefaults = { pendingFallback?: ReactNode; errorFallback?: ComponentType<{ error: Error }> };
+export type RouterDefaults = { pendingFallback?: ReactNode; errorFallback?: ComponentType<ErrorFallbackProps> };
 
 /** Depth of the currently rendered match. `Outlet` reads it to render the next level.
  * Route hooks (`useParams`, `useLoaderState`) resolve to the match at this depth;

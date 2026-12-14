@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
 import { Outlet, Router } from '../../src/index';
@@ -73,5 +73,31 @@ describe('layout route loader failure', () => {
     await screen.findByTestId('leaf-error');
     expect(screen.getByTestId('section-layout')).toBeTruthy();
     expect(screen.getByText('clients: 48')).toBeTruthy();
+  });
+
+  it('errorFallback receives an invalidate prop to retry with', async () => {
+    let shouldFail = true;
+    const loader = vi.fn(async () => {
+      if (shouldFail) throw new Error('detail boom');
+      return 'detail-data';
+    });
+    const tree = root([
+      node('/item', '/item', {
+        loader,
+        errorFallback: ({ error, invalidate }) => (
+          <button data-testid="retry" onClick={() => { void invalidate(); }}>
+            {error.message} — retry
+          </button>
+        ),
+        component: () => <p>detail loaded</p>,
+      }),
+    ]);
+    renderAt('/item', tree);
+    await screen.findByTestId('retry');
+
+    shouldFail = false;
+    await act(async () => { fireEvent.click(screen.getByTestId('retry')); });
+    await screen.findByText('detail loaded');
+    expect(loader).toHaveBeenCalledTimes(2);
   });
 });

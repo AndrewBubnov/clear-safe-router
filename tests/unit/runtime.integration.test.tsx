@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FileRouteOptions, RouteNode } from '../../src/types';
+import type { ErrorFallbackProps, FileRouteOptions, RouteNode } from '../../src/types';
 import { Link, Outlet, Router, routerRuntime, useBlocker } from '../../src/index';
 import { resetRouterState, setRouterConfig, submitRouteAction, useRouteData } from '../../src/runtime';
 
@@ -23,7 +23,7 @@ const ParamsText = ({ id }: { id: string }) => <p>{JSON.stringify(useRouteData(i
 const renderAt = (
   path: string,
   tree: RouteNode,
-  options: { pendingFallback?: ReactNode; errorFallback?: ComponentType<{ error: Error }> } = {},
+  options: { pendingFallback?: ReactNode; errorFallback?: ComponentType<ErrorFallbackProps> } = {},
 ) => {
   window.history.replaceState(null, '', path);
   setRouterConfig(tree);
