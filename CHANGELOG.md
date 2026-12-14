@@ -2,6 +2,36 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.4.0
+
+### Added
+
+- **`errorFallback` receives a ready-made `invalidate` retry prop.**
+  Fallbacks (route-level and Router-level) are now typed by the exported
+  `ErrorFallbackProps` — `{ error, invalidate }` — where `invalidate()`
+  revalidates the current route, the same call a retry button otherwise
+  had to assemble via `useInvalidate()`. Components written against
+  `{ error }` keep working unchanged.
+
+### Fixed
+
+- **A route layout is no longer mounted when its own loader or guard
+  fails.** Previously the layout rendered around the error content with
+  its loader data missing; layouts routinely read their own route's data
+  unguarded, so the layout crashed on `undefined` before the route's
+  `errorFallback` could mount, and the whole screen fell to the
+  app-level boundary. The failing route's level now renders its error
+  fallback without its layout — the same gate as pending. Parent layouts
+  are unaffected: they still render around a child route's error view.
+  Found in the comparison run (BUG-3 there).
+
+### Changed
+
+- **The Vite plugin no longer prints its AI-skill hint in CI**
+  (`process.env.CI` set), matching the postinstall hint behavior. The
+  hint still prints once per local dev/build process, and
+  `CLEAR_ROUTER_NO_HINTS` continues to disable it everywhere.
+
 ## 3.3.0
 
 ### Added
