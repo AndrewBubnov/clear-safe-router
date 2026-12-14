@@ -75,6 +75,22 @@ describe('clearSafeRouter vite plugin', () => {
     expect(clearSafeRouterDefault).toBe(clearSafeRouter);
   });
 
+  it('does not print the skill hint on buildStart when CI is set', async () => {
+    delete process.env.CLEAR_ROUTER_NO_HINTS;
+    process.env.CI = 'true';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const plugin = makePlugin();
+      plugin.configResolved({ root: rootDir });
+      await plugin.buildStart();
+      expect(log.mock.calls.flat().join(' ')).not.toContain('skill install');
+    } finally {
+      delete process.env.CI;
+      process.env.CLEAR_ROUTER_NO_HINTS = '1';
+      log.mockRestore();
+    }
+  });
+
   it('generates the route tree on buildStart', async () => {
     const plugin = makePlugin();
     plugin.configResolved({ root: rootDir });

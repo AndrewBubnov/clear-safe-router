@@ -19,7 +19,8 @@ export const clearSafeRouter = (options: TypedRouterPluginOptions = {}): Plugin 
   // package ships an AI skill (SKILL.md is invisible inside node_modules).
   let hinted = false;
   const hintSkill = () => {
-    if (hinted || process.env.CLEAR_ROUTER_NO_HINTS) return;
+    // Silent in CI (the hint would repeat in every job log) and when disabled.
+    if (hinted || process.env.CI || process.env.CLEAR_ROUTER_NO_HINTS) return;
     hinted = true;
     console.log('[clear-safe-router] AI skill: run `npx clear-safe-router skill install` to add it to your agent\'s skills directory');
   };
