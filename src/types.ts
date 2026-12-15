@@ -129,7 +129,7 @@ export type FileRouteDefinition<Id extends RouteId = RouteId, Options extends Fi
   /** Merges the partial over the CURRENT parsed value, serializes via the
    * schema (defaults omitted) and navigates (a full navigation, like
    * `setSearchParams`). */
-  setSearch(input: Partial<SearchFor<Options>>): void;
+  setSearch(input: Partial<SearchFor<Options>> | ((prev: SearchFor<Options>) => Partial<SearchFor<Options>>)): void;
   /** Revalidates this route's cached data — the same `invalidate` the global
    * hook returns, bound to nothing (target is yours to choose). */
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
@@ -171,7 +171,7 @@ export type RouteApi<Id extends RouteId = RouteId> = {
   id: Id;
   useParams(): ParamsFor<Id>;
   useSearch(): SearchForId<Id>;
-  setSearch(input: SearchInputForId<Id>): void;
+  setSearch(input: SearchInputForId<Id> | ((prev: SearchForId<Id>) => SearchInputForId<Id>)): void;
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
   /** The same invalidation function in the hook shape, mirroring the global
    * `useInvalidate` — call sites that prefer `Route.use*()` style get the
@@ -213,7 +213,10 @@ export type RouteNode = Omit<FileRouteDefinition, 'options' | 'useSearch' | 'set
   path: string;
   children: RouteNode[];
   useSearch(): unknown;
-  setSearch(input: Record<string, unknown>): void;
+  // The internal erased shape: `prev` is `any` so every route's typed
+  // functional form stays assignable here (the public signatures on
+  // FileRouteDefinition/RouteApi carry the precise types).
+  setSearch(input: Record<string, unknown> | ((prev: any) => Record<string, unknown>)): void;
   /** Permissive read: concrete nodes return schema-typed search/data, the
    * structural node type only promises the shape (same policy as the
    * permissive `useSearch` above). */

@@ -754,6 +754,7 @@ search.page;                      // number, never undefined
 
 ```tsx
 Route.setSearch({ page: 2 });                   // q and brand survive, URL keeps them
+Route.setSearch(prev => ({ page: prev.page + 1 })); // functional form: prev is the current parsed value
 Route.setSearch({ brand: ['nike', 'reebok'] }); // ?brand=nike&brand=reebok
 Route.setSearch({ page: 1 });                   // back to the default — omitted from the URL
 // @ts-expect-error: unknown search members are compile errors

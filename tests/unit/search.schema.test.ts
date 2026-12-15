@@ -174,6 +174,16 @@ describe('validateSearch (headless core)', () => {
     await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&tags=x&tags=y');
   });
 
+  it('setSearch accepts a functional update over the current parsed value', async () => {
+    const tree = [node('list', '/tasks', { validateSearch: filtersSchema })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?q=hello' });
+    updateRouteSearch('list', ((prev: Filters) => ({ page: prev.page + 1 })) as never);
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&page=2');
+    updateRouteSearch('list', ((prev: Filters) => ({ page: prev.page + 1 })) as never);
+    await vi_waitFor(() => env.currentUrl() === '/tasks?q=hello&page=3');
+  });
+
   it('setSearch without a schema merges the raw record (schema-less routes keep working)', async () => {
     const tree = [node('plain', '/plain', {})];
     setRouterConfig(node('__root__', '/', {}, tree));

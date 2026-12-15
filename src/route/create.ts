@@ -12,7 +12,7 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
   // Parsed + defaults applied by the route schema when one is declared (the
   // parse runs on the commit path and at read time); the cast carries the type.
   useSearch: () => useRouteData(id).search as SearchFor<Options>,
-  setSearch: (input) => updateRouteSearch(id, input as Record<string, unknown>),
+  setSearch: (input) => updateRouteSearch(id, input as never),
   invalidate: (target, options) => invalidate(target, options),
   useInvalidate: () => useInvalidate(),
   // The typed signatures live in FileRouteDefinition; the bodies delegate to
@@ -40,7 +40,7 @@ const getRouteImpl = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   id,
   useParams: () => useRouteData(id).params as ParamsFor<Id>,
   useSearch: () => useRouteData(id).search as SearchForId<Id>,
-  setSearch: (input) => updateRouteSearch(id, input as Record<string, unknown>),
+  setSearch: (input) => updateRouteSearch(id, input as never),
   invalidate: (target, options) => invalidate(target, options),
   useInvalidate: () => useInvalidate(),
   useAction: (name) => useAction(name) as ReturnType<RouteApi<Id>['useAction']>,

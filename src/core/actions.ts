@@ -664,7 +664,9 @@ export const updateSearchParams = (
 };
 export const updateRouteSearch = (
   id: string,
-  partial: Record<string, unknown>,
+  partial:
+    | Record<string, unknown>
+    | ((previous: Record<string, unknown>) => Record<string, unknown>),
 ) => {
   const resolved = resolveRouteId(id);
   const match = resolved
@@ -691,9 +693,14 @@ export const updateRouteSearch = (
     // Recovery path: merge over the defaults (memoized) instead of throwing.
     current = defaultsFor(schema as { parse(raw: never): unknown });
   }
+  // Functional form: the updater receives the current parsed value, so a
+  // read-modify-write (`page + 1`) composes against the latest URL state
+  // instead of a render-time closure.
+  const input =
+    typeof partial === "function" ? partial(current) : partial;
   const merged = {
     ...current,
-    ...partial,
+    ...input,
   } as Record<string, string | number | boolean | null | undefined>;
   const search = schema ? schema.serialize(merged) : merged;
   // Keys the schema doesn't read (`utm=…`, params owned by sibling routes)

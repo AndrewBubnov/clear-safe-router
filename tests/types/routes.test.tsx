@@ -77,6 +77,14 @@ const searchWrongField: string = SearchRoute.useSearch().page;
 // multi-value keys are plain arrays — they serialize to repeated keys.
 SearchRoute.setSearch({ page: 2 });
 SearchRoute.setSearch({ q: 'row', brand: ['nike', 'reebok'] });
+// Functional form: the updater receives the current parsed value.
+SearchRoute.setSearch((prev) => {
+  const full: TableFilters = prev;
+  void full;
+  return { page: prev.page + 1 };
+});
+// @ts-expect-error functional setSearch return members are typed
+SearchRoute.setSearch((prev) => ({ page: 'two' }));
 // @ts-expect-error setSearch rejects unknown members
 SearchRoute.setSearch({ bogus: 1 });
 // @ts-expect-error setSearch rejects wrong member types
