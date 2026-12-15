@@ -2,6 +2,34 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.5.0
+
+### Added
+
+- **Functional form for `setSearch`.** `Route.setSearch` (and
+  `getRoute(id).setSearch`) now also accepts an updater
+  `(prev) => partial`, where `prev` is the current parsed search value.
+  Read-modify-write updates such as incrementing a page number or
+  toggling a filter based on its current value compose against the
+  latest URL state at call time instead of a render-time closure. The
+  updater's argument and return members are typed exactly like the
+  object form; object-form calls are unchanged.
+
+### Documentation
+
+- The shipped skill now states explicitly that a folder with child
+  routes needs its `route.tsx` (or a same-segment sibling file) and
+  that the parent must render `<Outlet />`.
+- The skill's loading documentation now describes the error-recovery
+  ownership model (previously only in code comments and the 3.4.1
+  changelog): the failed level shows its fallback without its layout,
+  descendants never mount with missing data, and the snapshot stays in
+  `error` until the whole chain has revalidated on retry.
+- Skill guardrails now cover prefetch consuming one-shot mock failures
+  in tests (disable or drain prefetch for failure-order cases) and the
+  settling rule for async assertions (wait for a stable URL with no
+  requests in flight, not fixed sleeps).
+
 ## 3.4.2
 
 ### Documentation
