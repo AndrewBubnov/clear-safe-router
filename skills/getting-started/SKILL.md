@@ -187,6 +187,8 @@ router-comparison build:
 | After a mutation a RELATED screen shows stale data | The cache is keyed by route+search, not by entity — invalidate every affected route explicitly and verify each linked screen |
 | A manual `invalidate([...])` triggers a duplicate fetch | The route whose action ran is invalidated automatically; list only OTHER affected routes |
 | A cache/invalidation test "passes" | Full page reloads reset the in-memory cache — test invalidation with SPA navigation, inside `staleTime` |
+| A one-shot mock failure (`failureMode=next`-style) was consumed before the scenario's own request | Prefetch (hover/render) can eat it first — disable or drain prefetch for failure-order cases (`defaultPrefetch="none"` on the test Router, per-link `prefetch="none"`, or clear mock counters after render settles) |
+| Test reads intermediate state mid-navigation | Wait for settling — URL stable and no requests in flight (`waitFor` on data/pending flags), never fixed sleeps; a mid-transition read asserts a state the user never sees |
 | Garbage query values (`?status=garbage`) reached the data | Parse and normalize in the schema/parse step; never trust the raw string beyond the parse |
 | `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section. Typed calls must use the literal id (`getRoute('/tasks/')`); at runtime both spellings resolve (canonicalized like `invalidate()` targets) |
 | Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |

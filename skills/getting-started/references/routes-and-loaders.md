@@ -55,6 +55,12 @@ when the generator runs, not by the editor):
 Note the index row: `/users` (section route) and `/users/` (its index child)
 share a URL but are distinct ids with distinct components and cache entries.
 
+**A folder with child routes needs its `route.tsx`** (or a sibling file
+matching the folder's segment name, e.g. `invoices.tsx` for children under
+`invoices/`): the generator refuses to build the folder without a parent
+route. That parent must render `<Outlet />` for children to mount — see
+Layouts below.
+
 ## Layouts and nesting
 
 - `layout: Component` on a route (or a `route.tsx` section) wraps the section
@@ -142,6 +148,18 @@ and the previous location committed data for it — e.g. changing table filters.
 The previous value is carried into the pending snapshot (seeded by the
 navigation itself); a failed loader always replaces kept data with the error
 view.
+
+**Error recovery ownership.** When a level's loader/guard fails, levels above
+it keep rendering; the failed level shows its `errorFallback` *without* its
+layout (layouts routinely read their own loader data unguarded, so mounting
+one with no data crashes before the fallback can show); descendants of the
+failed level do not mount. On retry (`invalidate()` from the fallback), the
+snapshot stays in `error` until the whole chain has revalidated — a parent
+that recovers first does not flip the screen to `active` while descendants
+that never loaded are still in flight; those descendants render their
+`pendingFallback` until their data commits. Reading failures: the
+`errorFallback` props (`error` + ready-made `invalidate`), a parent layout,
+or imperative `read()`.
 
 The built-in `<p role="alert">` is deliberately minimal — text only, no
 retry button and no translatable copy. Retry UX belongs to an app-level
