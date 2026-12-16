@@ -287,6 +287,24 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(cache.has('/gc|/gc')).toBe(false);
   });
 
+  it('arms GC for the previous route when navigation fails in the catch path (redirect loop)', async () => {
+    const loader = vi.fn().mockResolvedValue('data');
+    setRouterConfig(root([
+      node('/gc', '/gc', { loader, gcTime: 50 }),
+      node('/loop', '/loop', {
+        beforeLoad: async ({ redirect }) => { await redirect('/loop'); },
+      }),
+    ]));
+    await navigate('/gc');
+    expect(cache.has('/gc|/gc')).toBe(true);
+    await navigate('/loop');
+    expect(snapshot().status).toBe('error');
+    // The redirect-loop error commits through loadLocation's catch path;
+    // the previous route's entry must start collecting there too.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(cache.has('/gc|/gc')).toBe(false);
+  });
+
   it('route without a loader just commits state', async () => {
     setRouterConfig(root([node('/test', '/test')]));
     await navigate('/test');

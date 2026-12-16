@@ -386,6 +386,10 @@ export const loadLocation = async (
         options.replace,
         false,
       );
+    // Arm GC for the outgoing entries on this error path too: the error
+    // snapshot committed above, so the previous route is no longer active
+    // and its cache entries should start collecting like on the main path.
+    scheduleGc(matches, location);
   }
 };
 /** Runs the beforeLoad guard chain (parent → leaf) for prefetch purposes only.
