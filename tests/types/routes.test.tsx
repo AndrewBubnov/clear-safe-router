@@ -84,7 +84,7 @@ SearchRoute.setSearch((prev) => {
   return { page: prev.page + 1 };
 });
 // @ts-expect-error functional setSearch return members are typed
-SearchRoute.setSearch((prev) => ({ page: 'two' }));
+SearchRoute.setSearch((prev) => { void prev; return { page: 'two' }; });
 // @ts-expect-error setSearch rejects unknown members
 SearchRoute.setSearch({ bogus: 1 });
 // @ts-expect-error setSearch rejects wrong member types
@@ -169,4 +169,4 @@ const allWithToIsRejected = () => invalidate({ all: true, to: '/playground/setti
 // @ts-expect-error a raw location cannot be combined with a raw destination
 const locationWithToRawIsRejected = () => useNavigate()({ pathname: '/a', toRaw: '/b' });
 
-void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validLocationNavigate, apiRead, apiReadParams, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink, locationWithToRawIsRejected];
+void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validLocationNavigate, apiRead, apiReadParams, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink, locationWithToRawIsRejected, bareIndexIdIsCanonical, bareIndexData, slashedNonIndexApi];
