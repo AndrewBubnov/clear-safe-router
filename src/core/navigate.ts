@@ -329,7 +329,11 @@ export const loadLocation = async (
         options.replace,
         false,
       );
-    const afterLoadLeaf = matches.at(-1);
+    // afterLoad is a successful-navigation hook: a navigation that committed
+    // loader/guard/schema errors must not run it (or the global default) —
+    // analytics-style post-commit work would otherwise fire for a page that
+    // never successfully loaded.
+    const afterLoadLeaf = !errors.size ? matches.at(-1) : undefined;
     if (afterLoadLeaf) {
       const hooks: AfterLoadHook[] = [];
       if (afterLoadLeaf.route.options.afterLoad)

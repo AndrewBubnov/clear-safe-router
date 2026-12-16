@@ -229,6 +229,34 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(defaultAfterLoad).toHaveBeenCalled();
   });
 
+  it('does not call afterLoad or defaultAfterLoad when the loader fails', async () => {
+    const afterLoad = vi.fn();
+    const defaultAfterLoad = vi.fn();
+    configureRouter({ defaultAfterLoad });
+    const loader = vi.fn().mockRejectedValue(new Error('loader boom'));
+    setRouterConfig(root([node('/test', '/test', { loader, afterLoad })]));
+    await navigate('/test');
+    expect(snapshot().status).toBe('error');
+    expect(afterLoad).not.toHaveBeenCalled();
+    expect(defaultAfterLoad).not.toHaveBeenCalled();
+  });
+
+  it('does not call afterLoad when a beforeLoad guard fails', async () => {
+    const afterLoad = vi.fn();
+    const loader = vi.fn().mockResolvedValue('data');
+    setRouterConfig(root([
+      node('/test', '/test', {
+        loader,
+        afterLoad,
+        beforeLoad: async () => { throw new Error('guard boom'); },
+      }),
+    ]));
+    await navigate('/test');
+    expect(snapshot().status).toBe('error');
+    expect(loader).not.toHaveBeenCalled();
+    expect(afterLoad).not.toHaveBeenCalled();
+  });
+
   it('redirect in beforeLoad triggers a new navigation', async () => {
     const targetLoader = vi.fn().mockResolvedValue('redirect target data');
     setRouterConfig(root([
