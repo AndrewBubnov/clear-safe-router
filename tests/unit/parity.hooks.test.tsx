@@ -313,6 +313,68 @@ describe('hooks parity (original Link.test.tsx)', () => {
     (env as any).push = originalPush;
   });
 
+  it('setSearchParams with canonically identical parameters is a no-op', async () => {
+    const loader = vi.fn(async ({ search }: any) => `q:${search.q ?? ''}`);
+    const tree = root([node('/list', '/list', { loader, component: () => <p>List</p> })]);
+    renderAt('/list?q=a%20b&page=2', tree);
+    await screen.findByText('List');
+    expect(loader).toHaveBeenCalledTimes(1);
+    const pushes: string[] = [];
+    const env = (await import('../../src/core/env')).getRouterEnv();
+    const originalPush = env.push.bind(env);
+    (env as any).push = (url: string, state?: unknown) => { pushes.push(url); return originalPush(url, state); };
+    try {
+      const { updateSearchParams } = await import('../../src/core/actions');
+      // `%20` (in the URL) vs `+` (URLSearchParams serialization): same value.
+      await act(async () => { updateSearchParams('q', 'a b'); });
+      // Reordered parameters: same parameters.
+      await act(async () => {
+        updateSearchParams((prev) => {
+          const next = new URLSearchParams();
+          [...prev.entries()].reverse().forEach(([key, value]) => next.append(key, value));
+          return next;
+        });
+      });
+      expect(pushes).toEqual([]);
+      expect(loader).toHaveBeenCalledTimes(1);
+    } finally {
+      (env as any).push = originalPush;
+    }
+  });
+
+  it('setSearchParams with { replace: true } rewrites the entry instead of pushing', async () => {
+    const Page = () => {
+      const { setSearchParams } = useSearchParams();
+      return (
+        <div>
+          <button data-testid="replace-string" onClick={() => setSearchParams('page', '2', { replace: true })}>Replace</button>
+          <button data-testid="replace-fn" onClick={() => setSearchParams((prev) => { prev.set('page', '3'); return prev; }, { replace: true })}>Replace fn</button>
+        </div>
+      );
+    };
+    renderAt('/list', root([node('/list', '/list', { loader: async () => 'data', component: () => <Page /> })]));
+    await waitFor(() => expect(screen.getByTestId('replace-string')).toBeTruthy());
+    const pushes: string[] = [];
+    const replaces: string[] = [];
+    const env = (await import('../../src/core/env')).getRouterEnv();
+    const originalPush = env.push.bind(env);
+    const originalReplace = env.replace.bind(env);
+    (env as any).push = (url: string, state?: unknown) => { pushes.push(url); return originalPush(url, state); };
+    (env as any).replace = (url: string, state?: unknown) => { replaces.push(url); return originalReplace(url, state); };
+    try {
+      await act(async () => { screen.getByTestId('replace-string').click(); });
+      await waitFor(() => expect(window.location.search).toBe('?page=2'));
+      await act(async () => { screen.getByTestId('replace-fn').click(); });
+      await waitFor(() => expect(window.location.search).toBe('?page=3'));
+      expect(pushes).toEqual([]);
+      expect(replaces).toContain('/list?page=2');
+      expect(replaces).toContain('/list?page=3');
+    } finally {
+      (env as any).push = originalPush;
+      (env as any).replace = originalReplace;
+    }
+  });
+
   it('setSearchParams updates the URL for strings and functions', async () => {
     const SetComponent = () => {
       const { setSearchParams } = useSearchParams();

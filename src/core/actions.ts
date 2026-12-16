@@ -636,8 +636,19 @@ export const setupRevalidation = () => {
 };
 export const updateSearchParams = (
   keyOrUpdate: string | ((previous: URLSearchParams) => URLSearchParams),
-  value?: string | string[] | null,
+  // Absolute form: the value (`null` deletes the key). Functional form: this
+  // slot carries the options object instead.
+  value?: string | string[] | null | { replace?: boolean },
+  options?: { replace?: boolean },
 ) => {
+  const replace =
+    typeof keyOrUpdate === "function"
+      ? (value as { replace?: boolean } | undefined)?.replace
+      : options?.replace;
+  const absoluteValue =
+    typeof keyOrUpdate === "function"
+      ? undefined
+      : (value as string | string[] | null | undefined);
   const previous = new URLSearchParams(snapshot().location.search);
   const nextSearch =
     typeof keyOrUpdate === "function"
@@ -645,22 +656,24 @@ export const updateSearchParams = (
       : (() => {
           const params = new URLSearchParams(previous);
           params.delete(keyOrUpdate);
-          if (Array.isArray(value))
-            value.forEach((item) => params.append(keyOrUpdate, item));
-          else if (value !== undefined && value !== null)
-            params.set(keyOrUpdate, value);
+          if (Array.isArray(absoluteValue))
+            absoluteValue.forEach((item) => params.append(keyOrUpdate, item));
+          else if (absoluteValue !== undefined && absoluteValue !== null)
+            params.set(keyOrUpdate, absoluteValue);
           return params;
         })();
   const search = nextSearch.toString();
   const location = { ...snapshot().location, search: search ? `?${search}` : "" };
   // Identical parameters are a no-op: the navigation would only push a
-  // duplicate history entry.
-  if (location.search === snapshot().location.search) return;
-  // A full navigation to the same pathname with the new query: pushed history
-  // entry, loader re-run for the fresh pathname + search cache key. Blockers,
-  // guards, scroll, prevLocation and polling/GC re-arming are loadLocation's
-  // contract.
-  void loadLocation(location);
+  // duplicate history entry. Compared canonically (isSameLocation), not raw:
+  // `%20` vs `+` encoding and parameter reordering are the same parameters,
+  // and URLSearchParams serialization would otherwise invent a change.
+  if (isSameLocation(location, snapshot().location)) return;
+  // A full navigation to the same pathname with the new query: pushed (or,
+  // with `replace`, rewritten) history entry, loader re-run for the fresh
+  // pathname + search cache key. Blockers, guards, scroll, prevLocation and
+  // polling/GC re-arming are loadLocation's contract.
+  void loadLocation(location, { replace });
 };
 export const updateRouteSearch = (
   id: string,
@@ -717,8 +730,9 @@ export const updateRouteSearch = (
   }
   const formatted = formatSearch(search);
   // Identical result is a no-op: the navigation would only push a duplicate
-  // history entry (same guard as `updateSearchParams`).
-  if (formatted === snapshot().location.search) return;
+  // history entry (same guard as `updateSearchParams`, canonical comparison
+  // included).
+  if (isSameLocation({ ...snapshot().location, search: formatted }, snapshot().location)) return;
   void loadLocation({ ...snapshot().location, search: formatted });
 };
 export const submitRouteAction = async (

@@ -11,6 +11,7 @@ getSearchParams('brand');                   // 'nike' | ['nike', 'reebok'] | nul
 setSearchParams('page', '2');               // single value
 setSearchParams('brand', ['nike', 'reebok']); // multi-value (appends)
 setSearchParams(prev => { prev.set('page', '2'); return prev; }); // functional update
+setSearchParams('page', '2', { replace: true }); // rewrite the current entry instead of pushing
 ```
 
 `getSearchParams` returns `null` for a missing key (deliberate extension over
@@ -28,7 +29,9 @@ for repeated keys.
   Pair this with `keepPreviousData: true` so unseen combinations keep the
   current rows on screen.
 - **Identical parameters are a no-op** (no duplicate history entry, no loader
-  call).
+  call) — including canonically identical ones (`a%20b` vs `a+b`, reordered
+  keys). Pass `{ replace: true }` (absolute or functional form) when the new
+  parameters should rewrite the current history entry instead of pushing one.
 - **Back/Forward walks the filter history**, and every entry has its own cached
   data.
 - Blockers and `beforeLoad` see search-param changes like any navigation

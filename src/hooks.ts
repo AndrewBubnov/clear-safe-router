@@ -111,8 +111,10 @@ export const useSearchParams = () => {
   const setSearchParams = useCallback(
     (
       keyOrUpdate: string | ((previous: URLSearchParams) => URLSearchParams),
-      value?: string | string[] | null,
-    ) => updateSearchParams(keyOrUpdate, value),
+      // Functional form: this slot carries the options object instead.
+      value?: string | string[] | null | { replace?: boolean },
+      options?: { replace?: boolean },
+    ) => updateSearchParams(keyOrUpdate, value, options),
     [],
   );
   return useMemo(
