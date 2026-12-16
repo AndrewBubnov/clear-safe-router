@@ -351,6 +351,27 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(snapshot().location.pathname).toBe('/test');
   });
 
+  it('commits navigation directly when the view transition is skipped', async () => {
+    // A skipped transition never invokes the update callback; its
+    // ready/finished promises reject instead. browserEnv treats that like
+    // a throwing startViewTransition and runs the write directly, so the
+    // URL still lands under the already-published snapshot.
+    setStartViewTransition((() => ({
+      ready: Promise.reject(new Error('transition skipped')),
+      finished: Promise.reject(new Error('transition skipped')),
+    })) as unknown as Document['startViewTransition']);
+    configureRouter({ isAnimated: true });
+    const loader = vi.fn().mockResolvedValue('skipped data');
+    setRouterConfig(root([node('/test', '/test', { loader })]));
+    await navigate('/test');
+    // The fallback write runs on the ready-rejection microtask.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().data.get('/test|/test')).toBe('skipped data');
+    expect(snapshot().location.pathname).toBe('/test');
+    expect(window.location.pathname).toBe('/test');
+  });
+
   describe('polling', () => {
     it('updates loader data on every polling tick while the route is active', async () => {
       vi.useFakeTimers();

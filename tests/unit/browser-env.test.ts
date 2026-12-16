@@ -78,6 +78,21 @@ describe('browserEnv startViewTransition', () => {
     expect(document.documentElement.style.getPropertyValue(DURATION_VAR)).toBe('');
   });
 
+  it('falls back to a direct write when the transition is skipped', async () => {
+    // A skipped transition never invokes the update callback; ready/finished
+    // reject instead. Same platform failure as a throwing
+    // startViewTransition, so the write must still run (exactly once)
+    // rather than being stranded.
+    stubStartViewTransition(() => ({
+      ready: Promise.reject(new Error('transition skipped')),
+      finished: Promise.reject(new Error('transition skipped')),
+    }) as unknown as { finished: Promise<unknown> });
+    const write = vi.fn();
+    browserEnv.startViewTransition!(write);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to a direct write when startViewTransition is unavailable or throws', () => {
     const write = vi.fn();
     // jsdom has no startViewTransition: the call itself throws and the
