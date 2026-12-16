@@ -5,6 +5,7 @@ import { useSubmitAction } from '../../src/index';
 import { cache, snapshot } from '../../src/core/state';
 import { configureRouter } from '../../src/core/config';
 import {
+  cancelInFlight,
   getBlockedTarget,
   navigate,
   resetRouterState,
@@ -370,6 +371,20 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(snapshot().data.get('/test|/test')).toBe('skipped data');
     expect(snapshot().location.pathname).toBe('/test');
     expect(window.location.pathname).toBe('/test');
+  });
+
+  it('cancelInFlight supersedes a pending navigation so it never commits', async () => {
+    let resolveLoader!: (value: string) => void;
+    const loader = vi.fn(() => new Promise<string>((resolve) => { resolveLoader = resolve; }));
+    setRouterConfig(root([node('/slow', '/slow', { loader })]));
+    const navigation = navigate('/slow');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(loader).toHaveBeenCalled();
+    cancelInFlight();
+    resolveLoader('late data');
+    await navigation;
+    expect(snapshot().status).not.toBe('active');
+    expect(window.location.pathname).not.toBe('/slow');
   });
 
   describe('polling', () => {

@@ -74,6 +74,25 @@ describe('polling lifecycle', () => {
     expect(pollingLoader.mock.calls.length).toBe(callsAtUnmount);
   });
 
+  it('aborts a pending navigation when <Router> unmounts', async () => {
+    let resolveLoader!: (value: string) => void;
+    const loader = vi.fn(() => new Promise<string>((resolve) => { resolveLoader = resolve; }));
+    const tree = root([
+      node('/slow', '/slow', { loader, component: () => <p>Slow page</p> }),
+    ]);
+    const { unmount } = renderAt('/slow', tree);
+    await waitFor(() => expect(loader).toHaveBeenCalled());
+    unmount();
+    // The loader resolves after unmount (it ignores its AbortSignal): the
+    // pending navigation must have been superseded by the unmount cleanup
+    // and never commit.
+    await act(async () => { resolveLoader('late data'); });
+    await sleep(50);
+    const { snapshot } = await import('../../src/core/state');
+    expect(snapshot().status).toBe('pending');
+    expect(screen.queryByText('Slow page')).toBeNull();
+  });
+
   it('mirrors polled data into the navigation snapshot without waking snapshot listeners', async () => {
     let tick = 0;
     const pollingLoader = vi.fn(async () => `tick-${++tick}`);

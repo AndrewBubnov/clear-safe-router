@@ -19,7 +19,7 @@ import {
   resolveRouteId,
 } from "../core/actions";
 import { restoreScrollNow } from "../core/scroll";
-import { stopPolling } from "../core/navigate";
+import { cancelInFlight, stopPolling } from "../core/navigate";
 import { blockedTargetStore, blockerStateStore } from "../core/state";
 import { emit as emitSnapshot, syncCacheSnapshot } from "../core/cache";
 import { resolveTarget } from "../core/match";
@@ -125,6 +125,7 @@ export {
   updateRouteSearch,
   restoreScrollNow,
   stopPolling,
+  cancelInFlight,
   resolveTarget,
   syncCacheSnapshot,
   navigate,

@@ -491,3 +491,13 @@ export const stopPolling = () => {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = undefined;
 };
+/** Supersede any in-flight navigation and stop polling, without clearing
+ * router state. The seq bump makes every pending loadLocation bail at its
+ * guards instead of committing (snapshot, history push, polling/GC arming)
+ * after the fact. Wired into the React adapter's <Router> unmount cleanup:
+ * without it, a navigation pending at unmount would still land afterwards. */
+export const cancelInFlight = () => {
+  navigationSeqRef.current++;
+  activeControllerRef.current?.abort();
+  stopPolling();
+};

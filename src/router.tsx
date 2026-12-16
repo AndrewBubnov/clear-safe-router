@@ -8,7 +8,7 @@ import {
   setRouterConfig,
   setupRevalidation,
   syncCacheSnapshot,
-  stopPolling,
+  cancelInFlight,
   useRouterSnapshot,
 } from "./runtime";
 import type { RouterProps } from "./types";
@@ -116,7 +116,9 @@ export const Router = ({
     return () => {
       offPopState();
       stopRevalidation();
-      stopPolling();
+      // Abort a still-pending navigation too: stopPolling alone would let
+      // its loaders commit (snapshot + history push) after unmount.
+      cancelInFlight();
     };
   }, [routes, maxCacheSize]);
   // Re-merge when the context prop object changes after mount.
