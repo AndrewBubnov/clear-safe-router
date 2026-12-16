@@ -375,6 +375,28 @@ describe('hooks parity (original Link.test.tsx)', () => {
     }
   });
 
+  it('setSearchParams calls compose across hook instances in the same tick', async () => {
+    const SetterA = () => {
+      const { setSearchParams } = useSearchParams();
+      return <button data-testid="set-a" onClick={() => setSearchParams((prev) => { prev.set('a', '1'); return prev; })}>A</button>;
+    };
+    const SetterB = () => {
+      const { setSearchParams } = useSearchParams();
+      return <button data-testid="set-b" onClick={() => setSearchParams((prev) => { prev.set('b', '2'); return prev; })}>B</button>;
+    };
+    const Both = () => (<><SetterA /><SetterB /></>);
+    renderAt('/test', root([node('/test', '/test', { loader: async () => 'cached data', component: () => <Both /> })]));
+    await waitFor(() => expect(screen.getByTestId('set-a')).toBeTruthy());
+    // Both setters fire in the same tick (separate hook instances, as sibling
+    // components would): neither intent may overwrite the other.
+    await act(async () => {
+      screen.getByTestId('set-a').click();
+      screen.getByTestId('set-b').click();
+    });
+    await waitFor(() => expect(window.location.search).toContain('a=1'));
+    expect(window.location.search).toContain('b=2');
+  });
+
   it('setSearchParams updates the URL for strings and functions', async () => {
     const SetComponent = () => {
       const { setSearchParams } = useSearchParams();
