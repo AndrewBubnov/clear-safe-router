@@ -109,6 +109,7 @@ export const RouteOutlet = ({ index }: { index: number }) => {
   const match = state.matches[index];
   const route = match?.route;
   const dataKey = route ? routeKey(route, state.location) : '';
+  const locationKey = `${state.location.pathname}${state.location.search}`;
   // All hooks run unconditionally, before the no-match early return below:
   // `matches` can shrink on the same RouteOutlet instance (direct or nested
   // usage), and bailing before these hooks would change the hook count
@@ -157,10 +158,18 @@ export const RouteOutlet = ({ index }: { index: number }) => {
     };
   }, [route]);
   if (!match || !route) return null;
+  let scrollOwner = false;
+  for (let i = state.matches.length - 1; i >= 0; i--) {
+    const matchedRoute = state.matches[i]?.route;
+    if (matchedRoute?.options.scrollRestoration !== undefined) {
+      scrollOwner = matchedRoute === route;
+      break;
+    }
+  }
   const Layout = route.options.layout;
   const body = (
     <MatchIndex.Provider value={index}>
-      <ScrollRestore route={route} restoreKey={dataKey} />
+      {scrollOwner && <ScrollRestore route={route} restoreKey={locationKey} />}
       {/* The layout renders inside the depth provider so hooks declared on it
           (e.g. `useParams` in a shared layout) resolve to THIS route's level.
           While the route's loader is pending — or failed — the layout is

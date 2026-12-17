@@ -81,6 +81,29 @@ describe('scroll restoration fixes', () => {
     expect(scrollMap.get('/list/mute')).toBeUndefined();
   });
 
+  it('restores parent-layout scroll on sibling child navigations', async () => {
+    const scrollTo = vi.fn();
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });
+    const tree = root([
+      node('/list', '/list', { scrollRestoration: true, component: () => <Outlet /> }, [
+        node('/list/a', '/list/a', { component: () => <p>a</p> }),
+        node('/list/b', '/list/b', { component: () => <p>b</p> }),
+      ]),
+    ]);
+    renderAt('/list/b', tree);
+    await screen.findByText('b');
+    setWindowScroll(120);
+    await act(async () => { await navigate('/list/a'); });
+    await screen.findByText('a');
+    expect(scrollMap.get('/list/b')?.some(([key, position]) => key === WINDOW_KEYS.top && position === 120)).toBe(true);
+    setWindowScroll(0);
+    scrollTo.mockClear();
+
+    await act(async () => { await navigate('/list/b'); });
+    await screen.findByText('b');
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 120 }));
+  });
+
   it('uses a layout-level scrollRestoration option, not just the leaf', async () => {
     const tree = root([
       node('/', '/', { component: () => <Link toRaw="/list/1">start</Link> }),
