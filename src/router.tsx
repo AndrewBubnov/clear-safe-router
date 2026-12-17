@@ -112,7 +112,7 @@ export const Router = ({
     const env = getRouterEnv();
     const offPopState = env.onPopState(onPopState);
     const stopRevalidation = setupRevalidation();
-    void routerRuntime.navigate(env.currentUrl());
+    void routerRuntime.navigate(env.currentLocation());
     return () => {
       offPopState();
       stopRevalidation();

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RouteNode } from '../../src/types';
 import { Router, Link, Outlet, createFileRoute, routerRuntime } from '../../src/index';
 import { resetRouterState } from '../../src/runtime';
+import { snapshot } from '../../src/core/state';
 
 const HomeRoute = createFileRoute('/')({ component: () => <><h1>Home</h1><Link to="/playground/cache/product/$productId" params={{ productId: '7' }}>Product</Link></> });
 const MemberRoute = createFileRoute('/playground/cache/product/$productId')({
@@ -26,6 +27,14 @@ describe('router runtime', () => {
   it('initially matches, loads and renders a nested dynamic route', async () => {
     renderRouter('/playground/cache/product/7');
     expect(await screen.findByText('Product 7')).toBeTruthy();
+  });
+
+  it('preserves history.state during the initial navigation', async () => {
+    const tree = makeTree();
+    window.history.replaceState({ from: 'history' }, '', '/');
+    render(<Router routes={tree} />);
+    await screen.findByText('Home');
+    expect(snapshot().location.state).toEqual({ from: 'history' });
   });
 
   it('navigates and writes the browser URL; back/forward uses popstate navigation', async () => {
