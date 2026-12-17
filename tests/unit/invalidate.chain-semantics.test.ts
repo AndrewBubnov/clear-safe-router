@@ -115,6 +115,46 @@ describe('invalidate chain semantics (agent report item 1)', () => {
     expect(snapshotRef.current.status).toBe('active');
   });
 
+  it('(e) a failing beforeLoad guard is not cleared without re-running it', async () => {
+    setRouterEnv(memoryEnv());
+    resetRouterState();
+    let guardCalls = 0;
+    let loaderCalls = 0;
+    let allowed = false;
+    const guardTree = node('__root__', '/', {}, [
+      node('/admin', '/admin', {
+        beforeLoad: () => {
+          guardCalls++;
+          if (!allowed) throw new Error('denied');
+        },
+        loader: async () => {
+          loaderCalls++;
+          return 'secret';
+        },
+      }),
+    ]);
+    setRouterConfig(guardTree);
+    await navigate('/admin');
+    expect(snapshotRef.current.status).toBe('error');
+    expect(guardCalls).toBe(1);
+    expect(loaderCalls).toBe(0);
+
+    const denied = await invalidate('/admin');
+    expect(guardCalls).toBe(2);
+    expect(loaderCalls).toBe(0);
+    expect(snapshotRef.current.status).toBe('error');
+    expect(snapshotRef.current.errors.get('/admin')).toBeInstanceOf(Error);
+    expect(denied[0]?.error).toBeInstanceOf(Error);
+
+    allowed = true;
+    const recovered = await invalidate('/admin');
+    expect(guardCalls).toBe(3);
+    expect(loaderCalls).toBe(1);
+    expect(recovered[0]?.data).toBe('secret');
+    expect(snapshotRef.current.status).toBe('active');
+    expect(snapshotRef.current.errors.size).toBe(0);
+  });
+
   it('(d) Route.useInvalidate() delegates to the same invalidation', async () => {
     setRouterEnv(memoryEnv());
     resetRouterState();

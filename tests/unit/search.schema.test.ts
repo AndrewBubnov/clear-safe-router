@@ -284,6 +284,36 @@ describe('validateSearch (headless core)', () => {
     expect(results.every((entry) => entry.error === null)).toBe(true);
     expect(snapshot().errors.size).toBe(0);
   });
+
+  it('invalidate does not clear a search-schema error without re-parsing', async () => {
+    let loaderCalls = 0;
+    const strictSchema = {
+      parse: (raw: Record<string, string | string[]>) => {
+        const page = Number(raw.page ?? 1);
+        if (!Number.isFinite(page)) throw new Error('bad page');
+        return { page };
+      },
+      serialize: (value: { page: number }) => ({ page: value.page }),
+    };
+    const tree = [node('list', '/tasks', {
+      validateSearch: strictSchema,
+      loader: () => {
+        loaderCalls++;
+        return 'data';
+      },
+    })];
+    setRouterConfig(node('__root__', '/', {}, tree));
+    await navigate({ toRaw: '/tasks?page=abc' });
+    expect(snapshot().status).toBe('error');
+    expect(snapshot().errors.get('list')).toBeInstanceOf(Error);
+    expect(loaderCalls).toBe(0);
+
+    const results = await invalidate();
+    expect(loaderCalls).toBe(0);
+    expect(snapshot().status).toBe('error');
+    expect(snapshot().errors.get('list')).toBeInstanceOf(Error);
+    expect(results[0]?.error).toBeInstanceOf(Error);
+  });
 });
 
 async function vi_waitFor(predicate: () => boolean, timeout = 1000): Promise<void> {

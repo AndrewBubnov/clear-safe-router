@@ -4,6 +4,7 @@ import type {
   InvalidateResult,
   InvalidateTarget,
   RouterRuntime,
+  RouteMatch,
   RouteNode,
   WritableSearch,
 } from "./types";
@@ -55,9 +56,10 @@ import {
   loadLocation,
   stopPolling,
   guardsAllowPrefetch,
+  RedirectSignal,
 } from "./navigate";
 import { captureScroll } from "./scroll";
-import { routerConfig } from "./config";
+import { routerConfig, type BeforeLoadHook } from "./config";
 import { getRouterEnv } from "./env";
 
 // Route lookup by id used to be a DFS over the whole tree, called up to
@@ -198,6 +200,85 @@ const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
     },
   );
 };
+type RevalidationCheck =
+  | { ok: true }
+  | { ok: false; error: Error; match: RouteMatch; source: "beforeLoad" | "loader" }
+  | { ok: false; error: Error; match: RouteMatch; redirect: RouterLocation };
+
+/** Revalidation must not become a way around the guards or search schema of
+ * the chain it is about to reload. Run the same beforeLoad chain (global hook
+ * then parents to leaf) and validate every matched search schema before any
+ * loader starts. */
+const needsRevalidationCheck = (matches: RouteMatch[]) =>
+  !!routerConfig.defaultBeforeLoad ||
+  matches.some(
+    (match) =>
+      !!match.route.options.beforeLoad ||
+      !!match.route.options.validateSearch,
+  );
+
+const checkRevalidationChain = async (
+  matches: RouteMatch[],
+  location: RouterLocation,
+): Promise<RevalidationCheck> => {
+  const leaf = matches.at(-1);
+  if (!leaf) return { ok: true };
+  const hooks: { hook: BeforeLoadHook; match: RouteMatch }[] = [];
+  if (routerConfig.defaultBeforeLoad)
+    hooks.push({ hook: routerConfig.defaultBeforeLoad, match: leaf });
+  for (const match of matches)
+    if (match.route.options.beforeLoad)
+      hooks.push({ hook: match.route.options.beforeLoad, match });
+  for (const { hook, match } of hooks) {
+    try {
+      await hook({
+        params: match.params,
+        search: Object.fromEntries(new URLSearchParams(location.search)),
+        urlSearchParams: new URLSearchParams(location.search),
+        context: contextStore.getState(),
+        location,
+        signal: new AbortController().signal,
+        setContext: (update) => {
+          contextStore.setState(
+            typeof update === "function"
+              ? (
+                  update as (
+                    previous: Record<string, unknown>,
+                  ) => Record<string, unknown>
+                )(contextStore.getState())
+              : update,
+          );
+        },
+        redirect: (to) => {
+          const target =
+            typeof to === "string"
+              ? splitLocation(to)
+              : {
+                  pathname: to.pathname,
+                  search: formatSearch(to.search),
+                  state: to.state,
+                };
+          throw new RedirectSignal(target);
+        },
+      });
+    } catch (error) {
+      if (error instanceof RedirectSignal)
+        return { ok: false, error, match, redirect: error.target };
+      return { ok: false, error: toError(error), match, source: "beforeLoad" };
+    }
+  }
+  for (const match of matches) {
+    const searchSchema = match.route.options.validateSearch;
+    if (!searchSchema) continue;
+    try {
+      searchSchema.parse(rawSearchParams(location.search));
+    } catch (error) {
+      return { ok: false, error: toError(error), match, source: "loader" };
+    }
+  }
+  return { ok: true };
+};
+
 /** The shared revalidation pass: every location's whole matched chain
  * (parent layouts first, leaf last), coalesced per cache key, results and
  * snapshot updates included. Used by target-based `invalidate` and by the
@@ -234,6 +315,7 @@ const revalidateLocations = async (
       (last, candidate, index) => (candidate.route.options.loader ? index : last),
       -1,
     );
+    let checked = false;
     for (let matchIndex = 0; matchIndex < matches.length; matchIndex++) {
       const match = matches[matchIndex]!;
       if (match !== leaf && !match.route.options.loader) continue;
@@ -246,6 +328,44 @@ const revalidateLocations = async (
         ? true
         : allowUncachedRun && options?.force !== false && !options?.staleOnly;
       if (!shouldRun) continue;
+      if (!checked && needsRevalidationCheck(matches)) {
+        checked = true;
+        const check = await checkRevalidationChain(matches, location);
+        if (!check.ok) {
+          results.push({
+            path: `${location.pathname}${location.search}`,
+            data: null,
+            error: check.error,
+          });
+          if ("redirect" in check) {
+            if (
+              snapshot().status !== "pending" &&
+              isSameLocation(location, snapshot().location)
+            )
+              await loadLocation(check.redirect, {
+                replace: true,
+                prevLocation: {
+                  pathname: location.pathname,
+                  search: location.search,
+                },
+              });
+          } else if (
+            snapshot().status !== "pending" &&
+            isSameLocation(location, snapshot().location)
+          ) {
+            if (check.source === "beforeLoad")
+              beforeLoadErrors.set(check.match.route.id, check.error);
+            else loaderErrors.set(check.match.route.id, check.error);
+            updateSnapshot((previous) => {
+              const errors = new Map(previous.errors);
+              errors.set(check.match.route.id, check.error);
+              return { ...previous, errors, status: "error" as const };
+            });
+            emitSnapshot();
+          }
+          break;
+        }
+      }
       // A run started by an earlier invalidate in this turn still owns the key:
       // riding it returns the same fresh value instead of refetching again.
       const pendingRun = invalidationRuns.get(key);
