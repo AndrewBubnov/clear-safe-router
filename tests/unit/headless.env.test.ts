@@ -113,6 +113,35 @@ describe('headless core (memory env, node runtime)', () => {
     }
   });
 
+  it('records a failed popstate location as the previous location', async () => {
+    const { handlePopState } = await import('../../src/core/actions');
+    let aCalls = 0;
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/a', '/a', {
+        loader: () => {
+          aCalls += 1;
+          if (aCalls > 1) throw new Error('a failed');
+          return 'a';
+        },
+      }),
+      node('/b', '/b'),
+      node('/c', '/c'),
+    ]));
+    const offPopState = env.onPopState(() => { void handlePopState(); });
+    try {
+      await navigate('/a');
+      await navigate('/b');
+      env.back();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(snapshot().location.pathname).toBe('/a');
+      expect(snapshot().status).toBe('error');
+      await navigate('/c');
+      expect(snapshot().location.prevLocation).toEqual({ pathname: '/a', search: '' });
+    } finally {
+      offPopState();
+    }
+  });
+
   it('runs loaders and caches their data headlessly', async () => {
     setRouterConfig(node('__root__', '/', {}, [node('/data', '/data', { loader: () => Promise.resolve({ n: 42 }) })]));
     await navigate('/data');
@@ -150,7 +179,7 @@ describe('headless core (memory env, node runtime)', () => {
       await navigate('/b');
       expect(snapshot().location.pathname).toBe('/b');
       await navigate(-1);
-      expect(snapshot().location.pathname).toBe('/a');
+      await vi.waitFor(() => expect(snapshot().location.pathname).toBe('/a'));
     } finally {
       offPopState();
     }

@@ -417,6 +417,10 @@ export const loadLocation = async (
     if (options.fromPop) {
       setSnapshot(errorSnapshot);
       dataStore.setState(new Map(data));
+      // The browser has already moved to the popped URL even though its load
+      // failed; the next navigation's prevLocation must point here, not to the
+      // page before the popstate.
+      committedLocationRef.current = nextLocation;
       // Re-evaluate polling even on a failed load: the old timer for the
       // previous location must not keep polling in the background.
       schedulePolling(matches, location);
