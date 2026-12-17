@@ -48,10 +48,10 @@ let cacheSnapshotHintShown = false;
  * `useSubmitAction`, without the form/isSubmitting state. Throws on failure;
  * for a stateful variant that captures the outcome, use
  * `useRouteActionState`. */
-export const useAction = (name: string) =>
+export const useAction = (name: string, routeId?: string) =>
   useCallback(
-    (input: Record<string, unknown>) => submitRouteAction(name, input),
-    [name],
+    (input: Record<string, unknown>) => submitRouteAction(name, input, routeId),
+    [name, routeId],
   );
 
 /** Stateful programmatic action: the same lookup and automatic invalidation
@@ -62,7 +62,7 @@ export const useAction = (name: string) =>
  * importing the two alongside each other was an easy wrong-import trap for
  * agent-driven codebases. Same contract as clear-react-router's
  * `useActionState`. */
-export const useRouteActionState = (name: string) => {
+export const useRouteActionState = (name: string, routeId?: string) => {
   const [isPending, setIsPending] = useState(false);
   const [data, setData] = useState<unknown>(undefined);
   const [error, setError] = useState<Error | null>(null);
@@ -77,7 +77,7 @@ export const useRouteActionState = (name: string) => {
       setIsPending(true);
       setError(null);
       try {
-        const result = await submitRouteAction(name, input);
+        const result = await submitRouteAction(name, input, routeId);
         if (isCurrent()) setData(result);
         return { data: result, error: null as Error | null };
       } catch (submitError) {
@@ -91,7 +91,7 @@ export const useRouteActionState = (name: string) => {
         if (isCurrent()) setIsPending(false);
       }
     },
-    [name],
+    [name, routeId],
   );
   return { run, isPending, data, error } as const;
 };

@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
-import { Outlet, Router, getRoute } from '../../src/index';
+import { Outlet, Router, createFileRoute, getRoute } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -66,6 +66,64 @@ describe('typed Route.useAction / Route.useRouteActionState (runtime parity with
     await act(async () => { screen.getByRole('button').click(); });
     expect(screen.getByRole('button').textContent).toContain('err:boom');
     expect(screen.getByRole('button').textContent).toContain('pending:false');
+  });
+
+  it('Route.useAction runs the bound parent action, not the active leaf action', async () => {
+    const parentSave = vi.fn(async () => 'parent-result');
+    const childSave = vi.fn(async () => 'child-result');
+    let result: unknown;
+    const Caller = () => {
+      const save = (getRoute as any)('/items').useAction('save');
+      return <button onClick={() => { void save({}).then((value: unknown) => { result = value; }); }}>run-parent</button>;
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({ save: parentSave }),
+        component: () => <Outlet />,
+      }, [
+        node('/items/child', '/items/child', {
+          actions: () => ({ save: childSave }),
+          component: () => <Caller />,
+        }),
+      ]),
+    ]);
+    renderAt('/items/child', tree);
+    await act(async () => { screen.getByText('run-parent').click(); });
+    await vi.waitFor(() => expect(result).toBe('parent-result'));
+    expect(parentSave).toHaveBeenCalledTimes(1);
+    expect(childSave).not.toHaveBeenCalled();
+  });
+
+  it('createFileRoute.useActionState runs the bound parent action, not the active leaf action', async () => {
+    const parentSave = vi.fn(async () => 'parent-state');
+    const childSave = vi.fn(async () => 'child-state');
+    const parentApi = (createFileRoute as any)('/items')({
+      actions: () => ({ save: parentSave }),
+    });
+    const Caller = () => {
+      const state = parentApi.useActionState('save');
+      return (
+        <button onClick={() => { void state.run({}); }}>
+          state:{state.data ? String(state.data) : 'none'}
+        </button>
+      );
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({ save: parentSave }),
+        component: () => <Outlet />,
+      }, [
+        node('/items/child', '/items/child', {
+          actions: () => ({ save: childSave }),
+          component: () => <Caller />,
+        }),
+      ]),
+    ]);
+    renderAt('/items/child', tree);
+    await act(async () => { screen.getByRole('button').click(); });
+    await vi.waitFor(() => expect(screen.getByRole('button').textContent).toContain('state:parent-state'));
+    expect(parentSave).toHaveBeenCalledTimes(1);
+    expect(childSave).not.toHaveBeenCalled();
   });
 
   it('actions declared on a section are NOT visible to the child (leaf lookup)', async () => {

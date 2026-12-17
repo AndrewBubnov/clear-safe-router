@@ -858,16 +858,23 @@ export const updateRouteSearch = (
 export const submitRouteAction = async (
   name: string,
   input: Record<string, unknown>,
+  routeId?: string,
 ) => {
-  const leaf = snapshot().matches.at(-1);
-  if (!leaf?.route.options.actions)
+  const active = snapshot();
+  const match =
+    routeId === undefined
+      ? active.matches.at(-1)
+      : active.matches.find(
+          (entry) => entry.route.id === (resolveRouteId(routeId) ?? routeId),
+        );
+  if (!match?.route.options.actions)
     throw new Error("No actions are defined for the active route");
   const args = {
-    params: leaf.params,
-    search: Object.fromEntries(new URLSearchParams(snapshot().location.search)),
-    urlSearchParams: new URLSearchParams(snapshot().location.search),
+    params: match.params,
+    search: Object.fromEntries(new URLSearchParams(active.location.search)),
+    urlSearchParams: new URLSearchParams(active.location.search),
     context: contextStore.getState(),
-    location: snapshot().location,
+    location: active.location,
     setContext: (
       update:
         | Record<string, unknown>
@@ -878,10 +885,10 @@ export const submitRouteAction = async (
       );
     },
   };
-  const action = leaf.route.options.actions(args)[name];
+  const action = match.route.options.actions(args)[name];
   if (!action)
     throw new Error(
-      `Action "${name}" is not defined for route ${leaf.route.id}`,
+      `Action "${name}" is not defined for route ${match.route.id}`,
     );
   const start = snapshot().location;
   // The declared payload type is contravariant (`never`, see RouteLogicOptions

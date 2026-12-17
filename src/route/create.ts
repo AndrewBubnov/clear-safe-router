@@ -18,8 +18,8 @@ export const createFileRoute = <const Id extends RouteId>(id: Id) => <const Opti
   // The typed signatures live in FileRouteDefinition; the bodies delegate to
   // the global hooks (same runtime behavior — the registry types are added on
   // top by the declared signatures, the raw hooks stay name-agnostic).
-  useAction: (name) => useAction(name) as ReturnType<FileDefinition<Id, Options>['useAction']>,
-  useActionState: (name) => useRouteActionState(name) as ReturnType<FileDefinition<Id, Options>['useActionState']>,
+  useAction: (name) => useAction(name, id) as ReturnType<FileDefinition<Id, Options>['useAction']>,
+  useActionState: (name) => useRouteActionState(name, id) as ReturnType<FileDefinition<Id, Options>['useActionState']>,
   useLoaderData: <T = LoaderData<Options>>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {
@@ -43,8 +43,8 @@ const getRouteImpl = <const Id extends RouteId>(id: Id): RouteApi<Id> => ({
   setSearch: (input) => updateRouteSearch(id, input as never),
   invalidate: (target, options) => invalidate(target, options),
   useInvalidate: () => useInvalidate(),
-  useAction: (name) => useAction(name) as ReturnType<RouteApi<Id>['useAction']>,
-  useActionState: (name) => useRouteActionState(name) as ReturnType<RouteApi<Id>['useActionState']>,
+  useAction: (name) => useAction(name, id) as ReturnType<RouteApi<Id>['useAction']>,
+  useActionState: (name) => useRouteActionState(name, id) as ReturnType<RouteApi<Id>['useActionState']>,
   useLoaderData: <T = unknown>() => useRouteData(id).data as T,
   useRouteStatus: () => useRouteData(id).status,
   useErrors: () => {
