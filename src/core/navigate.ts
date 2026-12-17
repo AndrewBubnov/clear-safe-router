@@ -54,12 +54,12 @@ export class RedirectLoopError extends Error {
     this.name = 'RedirectLoopError';
   }
 }
-export const commit = (
+const commitNow = (
   next: RouterSnapshot,
   replace = false,
   fromPop = false,
   guard?: { seq: number; signal: AbortSignal },
-): Promise<void> => {
+): Promise<void> | undefined => {
   const isLive = () =>
     !guard ||
     (guard.seq === navigationSeqRef.current && !guard.signal.aborted);
@@ -76,7 +76,7 @@ export const commit = (
     setSnapshot(next);
     emit();
   };
-  if (!isLive()) return Promise.resolve();
+  if (!isLive()) return;
   const env = getRouterEnv();
   if (!fromPop && routerConfig.isAnimated && env.startViewTransition) {
     return new Promise<void>((resolve) => {
@@ -107,8 +107,13 @@ export const commit = (
     });
   }
   write();
-  return Promise.resolve();
 };
+export const commit = (
+  next: RouterSnapshot,
+  replace = false,
+  fromPop = false,
+  guard?: { seq: number; signal: AbortSignal },
+): Promise<void> => commitNow(next, replace, fromPop, guard) ?? Promise.resolve();
 export const loadLocation = async (
   location: RouterLocation,
   options: { replace?: boolean; fromPop?: boolean; prevLocation?: { pathname: string; search: string }; redirectDepth?: number } = {},
@@ -278,15 +283,16 @@ export const loadLocation = async (
     // running and could still reject or redirect.
     if (!guardFailed) {
       if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
-      // Only publish an intermediate snapshot when the loaders will keep the
-      // navigation pending. A loaderless/fresh route commits synchronously
-      // below; publishing an active target snapshot here would bypass a view
-      // transition by updating the UI before its update callback runs.
-      if (optimistic || needsLoading) {
+      // Publish the intermediate snapshot only after guards pass. Skip an
+      // active target snapshot when a real view transition will run: updating
+      // the UI before its update callback would bypass the transition.
+      const willAnimate =
+        routerConfig.isAnimated && !!getRouterEnv().startViewTransition;
+      if (optimistic || needsLoading || !willAnimate) {
         setSnapshot({
           ...snapshotGetter(),
           location: nextLocation,
-          status: optimistic ? "optimistic" : "pending",
+          status: optimistic ? "optimistic" : needsLoading ? "pending" : "active",
           matches,
           data,
           errors,
@@ -367,11 +373,14 @@ export const loadLocation = async (
       );
       emit();
     } else {
-      await commit(committedSnapshot, options.replace, false, {
+      const pendingCommit = commitNow(committedSnapshot, options.replace, false, {
         seq,
         signal: controller.signal,
       });
-      if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      if (pendingCommit) {
+        await pendingCommit;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      }
     }
     // afterLoad is a successful-navigation hook: a navigation that committed
     // loader/guard/schema errors must not run it (or the global default) —
@@ -431,11 +440,14 @@ export const loadLocation = async (
       emit();
       scheduleGc(matches, location);
     } else {
-      await commit(errorSnapshot, options.replace, false, {
+      const pendingCommit = commitNow(errorSnapshot, options.replace, false, {
         seq,
         signal: controller.signal,
       });
-      if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      if (pendingCommit) {
+        await pendingCommit;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      }
       schedulePolling(matches, location);
       // Arm GC for the outgoing entries on this error path too: the error
       // snapshot committed above, so the previous route is no longer active
