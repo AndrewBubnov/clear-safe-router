@@ -391,6 +391,74 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(window.location.pathname).toBe('/test');
   });
 
+  it('waits for the view transition callback before committing and running afterLoad', async () => {
+    const afterLoad = vi.fn();
+    setRouterConfig(root([
+      node('/a', '/a'),
+      node('/b', '/b', { afterLoad }),
+    ]));
+    await navigate('/a');
+    let flush: (() => void) | undefined;
+    setStartViewTransition(((callback: () => void) => {
+      flush = callback;
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
+    }) as unknown as Document['startViewTransition']);
+    configureRouter({ isAnimated: true });
+
+    let resolved = false;
+    const navigation = navigate('/b').then(() => { resolved = true; });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(flush).toBeTypeOf('function');
+    expect(resolved).toBe(false);
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().location.pathname).toBe('/a');
+    expect(window.location.pathname).toBe('/a');
+    expect(afterLoad).not.toHaveBeenCalled();
+
+    flush!();
+    await navigation;
+    expect(resolved).toBe(true);
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().location.pathname).toBe('/b');
+    expect(window.location.pathname).toBe('/b');
+    expect(afterLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale animated commit after a newer navigation starts', async () => {
+    setRouterConfig(root([
+      node('/a', '/a'),
+      node('/b', '/b'),
+      node('/c', '/c'),
+    ]));
+    await navigate('/a');
+    const callbacks: Array<() => void> = [];
+    setStartViewTransition(((callback: () => void) => {
+      callbacks.push(callback);
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
+    }) as unknown as Document['startViewTransition']);
+    configureRouter({ isAnimated: true });
+
+    const first = navigate('/b');
+    await vi.waitFor(() => expect(callbacks).toHaveLength(1));
+    const second = navigate('/c');
+    await first;
+    await vi.waitFor(() => expect(callbacks).toHaveLength(2));
+    expect(snapshot().location.pathname).toBe('/a');
+    expect(window.location.pathname).toBe('/a');
+
+    // The superseded transition's update callback arrives late and must not
+    // overwrite the newer navigation or update history.
+    callbacks[0]!();
+    expect(snapshot().location.pathname).toBe('/a');
+    expect(window.location.pathname).toBe('/a');
+
+    callbacks[1]!();
+    await second;
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().location.pathname).toBe('/c');
+    expect(window.location.pathname).toBe('/c');
+  });
+
   it('cancelInFlight supersedes a pending navigation so it never commits', async () => {
     let resolveLoader!: (value: string) => void;
     const loader = vi.fn(() => new Promise<string>((resolve) => { resolveLoader = resolve; }));

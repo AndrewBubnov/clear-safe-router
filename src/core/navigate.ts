@@ -58,8 +58,13 @@ export const commit = (
   next: RouterSnapshot,
   replace = false,
   fromPop = false,
-) => {
+  guard?: { seq: number; signal: AbortSignal },
+): Promise<void> => {
+  const isLive = () =>
+    !guard ||
+    (guard.seq === navigationSeqRef.current && !guard.signal.aborted);
   const write = () => {
+    if (!isLive()) return;
     const url = `${next.location.pathname}${next.location.search}`;
     const env = getRouterEnv();
     if (fromPop) {
@@ -67,15 +72,42 @@ export const commit = (
     } else if (replace) env.replace(url, next.location.state);
     else if (url !== env.currentUrl()) env.push(url, next.location.state);
     committedLocationRef.current = next.location;
+    dataStore.setState(new Map(next.data));
     setSnapshot(next);
     emit();
   };
-  if (!fromPop && routerConfig.isAnimated && getRouterEnv().startViewTransition) {
-    getRouterEnv().startViewTransition!(
-      write,
-      routerConfig.animationDuration,
-    );
-  } else write();
+  if (!isLive()) return Promise.resolve();
+  const env = getRouterEnv();
+  if (!fromPop && routerConfig.isAnimated && env.startViewTransition) {
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        guard?.signal.removeEventListener("abort", settle);
+        resolve();
+      };
+      if (guard?.signal.aborted) {
+        settle();
+        return;
+      }
+      guard?.signal.addEventListener("abort", settle, { once: true });
+      const transitionWrite = () => {
+        write();
+        settle();
+      };
+      try {
+        env.startViewTransition!(
+          transitionWrite,
+          routerConfig.animationDuration,
+        );
+      } catch {
+        transitionWrite();
+      }
+    });
+  }
+  write();
+  return Promise.resolve();
 };
 export const loadLocation = async (
   location: RouterLocation,
@@ -246,16 +278,22 @@ export const loadLocation = async (
     // running and could still reject or redirect.
     if (!guardFailed) {
       if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
-      setSnapshot({
-        ...snapshotGetter(),
-        location: nextLocation,
-        status: optimistic ? "optimistic" : needsLoading ? "pending" : "active",
-        matches,
-        data,
-        errors,
-      });
-      dataStore.setState(new Map(data));
-      emit();
+      // Only publish an intermediate snapshot when the loaders will keep the
+      // navigation pending. A loaderless/fresh route commits synchronously
+      // below; publishing an active target snapshot here would bypass a view
+      // transition by updating the UI before its update callback runs.
+      if (optimistic || needsLoading) {
+        setSnapshot({
+          ...snapshotGetter(),
+          location: nextLocation,
+          status: optimistic ? "optimistic" : "pending",
+          matches,
+          data,
+          errors,
+        });
+        dataStore.setState(new Map(data));
+        emit();
+      }
       for (const match of matches) {
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
         // The schema contract is enforced on the commit path even for a fresh
@@ -317,22 +355,24 @@ export const loadLocation = async (
       const entry = cache.get(key);
       if (entry && entry.value !== data.get(key)) data.set(key, entry.value);
     }
-    const status = errors.size ? "error" : "active";
-    setSnapshot({ location: nextLocation, status, matches, data, errors });
-    dataStore.setState(new Map(data));
+    const status = errors.size ? ("error" as const) : ("active" as const);
+    const committedSnapshot = { location: nextLocation, status, matches, data, errors };
     if (options.fromPop) {
+      setSnapshot(committedSnapshot);
+      dataStore.setState(new Map(data));
       committedLocationRef.current = nextLocation;
       getRouterEnv().replace(
         `${location.pathname}${location.search}`,
         location.state,
       );
       emit();
-    } else
-      commit(
-        { location: nextLocation, status, matches, data, errors },
-        options.replace,
-        false,
-      );
+    } else {
+      await commit(committedSnapshot, options.replace, false, {
+        seq,
+        signal: controller.signal,
+      });
+      if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+    }
     // afterLoad is a successful-navigation hook: a navigation that committed
     // loader/guard/schema errors must not run it (or the global default) —
     // analytics-style post-commit work would otherwise fire for a page that
@@ -373,27 +413,31 @@ export const loadLocation = async (
       console.error(`[clear-safe-router] ${error.message}`);
     const fallback = matches.at(-1);
     if (fallback) errors.set(fallback.route.id, toError(error));
-    setSnapshot({ location: nextLocation, status: "error", matches, data, errors });
-    dataStore.setState(new Map(data));
-    // Re-evaluate polling even on a failed load: the old timer for the previous
-    // location must not keep polling in the background.
-    schedulePolling(matches, location);
+    const errorSnapshot = { location: nextLocation, status: "error" as const, matches, data, errors };
     if (options.fromPop) {
+      setSnapshot(errorSnapshot);
+      dataStore.setState(new Map(data));
+      // Re-evaluate polling even on a failed load: the old timer for the
+      // previous location must not keep polling in the background.
+      schedulePolling(matches, location);
       getRouterEnv().replace(
         `${location.pathname}${location.search}`,
         location.state,
       );
       emit();
-    } else
-      commit(
-        { location: nextLocation, status: "error", matches, data, errors },
-        options.replace,
-        false,
-      );
-    // Arm GC for the outgoing entries on this error path too: the error
-    // snapshot committed above, so the previous route is no longer active
-    // and its cache entries should start collecting like on the main path.
-    scheduleGc(matches, location);
+      scheduleGc(matches, location);
+    } else {
+      await commit(errorSnapshot, options.replace, false, {
+        seq,
+        signal: controller.signal,
+      });
+      if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      schedulePolling(matches, location);
+      // Arm GC for the outgoing entries on this error path too: the error
+      // snapshot committed above, so the previous route is no longer active
+      // and its cache entries should start collecting like on the main path.
+      scheduleGc(matches, location);
+    }
   }
 };
 /** Runs the beforeLoad guard chain (parent → leaf) for prefetch purposes only.
