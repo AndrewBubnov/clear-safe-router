@@ -1,6 +1,5 @@
-import { WINDOW_KEYS } from './state';
-import { isVerticalScroll } from './match';
-import { scrollMap, snapshot } from './state';
+import { routesRef, scrollMap, snapshot, WINDOW_KEYS } from './state';
+import { isVerticalScroll, matchRoutes } from './match';
 import { routerConfig } from './config';
 import { getRouterEnv, type EnvScrollOptions } from './env';
 import type { RouteMatch, RouterLocation } from './types';
@@ -17,7 +16,8 @@ const scrollOptionFor = (matches: RouteMatch[]) => {
 };
 
 export const captureScroll = (location: RouterLocation) => {
-  const route = scrollOptionFor(snapshot().matches);
+  const matches = matchRoutes(location.pathname, location, routesRef.current);
+  const route = scrollOptionFor(matches);
   const option = route?.options.scrollRestoration;
   if (!option) return;
   const entries: [string, number][] = [];

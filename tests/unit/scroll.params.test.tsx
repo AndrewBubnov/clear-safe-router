@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Link, Outlet, Router } from '../../src/index';
 import { navigate, resetRouterState, setRouterConfig } from '../../src/core/actions';
 import { restoreScrollNow } from '../../src/runtime';
-import { scrollMap, WINDOW_KEYS } from '../../src/core/state';
+import { scrollMap, snapshot, WINDOW_KEYS } from '../../src/core/state';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
 
 const node = (id: string, path: string, options: FileRouteOptions<any> = {}, children: RouteNode[] = []): RouteNode => ({
@@ -102,6 +102,33 @@ describe('scroll restoration fixes', () => {
     await act(async () => { await navigate('/list/b'); });
     await screen.findByText('b');
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 120 }));
+  });
+
+  it('captures scroll using the committed location while another route is pending', async () => {
+    const scrollTo = vi.fn();
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });
+    let resolvePending!: (value: string) => void;
+    const tree = root([
+      node('/from', '/from', { scrollRestoration: true, component: () => <p>from</p> }),
+      node('/pending', '/pending', {
+        loader: () => new Promise<string>(resolve => { resolvePending = resolve; }),
+        component: () => <p>pending</p>,
+      }),
+      node('/next', '/next', { component: () => <p>next</p> }),
+    ]);
+    renderAt('/from', tree);
+    await screen.findByText('from');
+    setWindowScroll(200);
+    const first = navigate('/pending');
+    await vi.waitFor(() => expect(snapshot().matches.at(-1)?.route.id).toBe('/pending'));
+    scrollMap.clear();
+    setWindowScroll(250);
+
+    await act(async () => { await navigate('/next'); });
+    await screen.findByText('next');
+    resolvePending('done');
+    await first;
+    expect(scrollMap.get('/from')?.some(([key, position]) => key === WINDOW_KEYS.top && position === 250)).toBe(true);
   });
 
   it('uses a layout-level scrollRestoration option, not just the leaf', async () => {
