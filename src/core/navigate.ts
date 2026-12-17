@@ -146,27 +146,17 @@ export const loadLocation = async (
     }
     if (match.route.options.loader && !isCacheFresh(entry)) needsLoading = true;
   }
-  setSnapshot({
-    ...snapshotGetter(),
-    location: nextLocation,
-    status: optimistic ? "optimistic" : needsLoading ? "pending" : "active",
-    matches,
-    data,
-    errors,
-  });
-  dataStore.setState(new Map(data));
-  emit();
   try {
     // Phase 1 — beforeLoad guards, run for the whole matched chain (parent → leaf)
     // BEFORE any loader. The global hook runs first (with the leaf's params, as before);
     // a redirect or a thrown error at any level prevents the loader phase entirely.
+    let guardFailed = false;
     if (matches.length > 0) {
       const leaf = matches.at(-1)!;
       const hooks: { hook: BeforeLoadHook; match: RouteMatch }[] = [];
       if (routerConfig.defaultBeforeLoad) hooks.push({ hook: routerConfig.defaultBeforeLoad, match: leaf });
       for (const match of matches)
         if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad, match });
-      let guardFailed = false;
       for (const { hook, match } of hooks) {
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
         let redirected: RouterLocation | undefined;
@@ -249,59 +239,73 @@ export const loadLocation = async (
           return;
         }
       }
-      // Phase 2 — loaders, only when every guard on the chain passed.
-      if (!guardFailed) {
-    for (const match of matches) {
+    }
+    // Phase 2 — loaders, only when every guard on the chain passed. The target
+    // snapshot is not published before this point: a loaderless or optimistic
+    // route would otherwise mount its component while async guards are still
+    // running and could still reject or redirect.
+    if (!guardFailed) {
       if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
-      // The schema contract is enforced on the commit path even for a fresh
-      // cache hit: garbage in the URL is a route error (D5), not a silent
-      // stale render. The value is not threaded into the loader — loaders keep
-      // the raw string record (see .research/validate-search-design.md D1).
-      const searchSchema = match.route.options.validateSearch;
-      if (searchSchema) {
+      setSnapshot({
+        ...snapshotGetter(),
+        location: nextLocation,
+        status: optimistic ? "optimistic" : needsLoading ? "pending" : "active",
+        matches,
+        data,
+        errors,
+      });
+      dataStore.setState(new Map(data));
+      emit();
+      for (const match of matches) {
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+        // The schema contract is enforced on the commit path even for a fresh
+        // cache hit: garbage in the URL is a route error (D5), not a silent
+        // stale render. The value is not threaded into the loader — loaders keep
+        // the raw string record (see .research/validate-search-design.md D1).
+        const searchSchema = match.route.options.validateSearch;
+        if (searchSchema) {
+          try {
+            searchSchema.parse(rawSearchParams(location.search));
+          } catch (error) {
+            const schemaError = toError(error);
+            if (seq === navigationSeqRef.current && !controller.signal.aborted)
+              loaderErrors.set(match.route.id, schemaError);
+            errors.set(match.route.id, schemaError);
+            break;
+          }
+        }
         try {
-          searchSchema.parse(rawSearchParams(location.search));
+          const minDuration =
+            match.route.options.minLoaderDuration ??
+            routerConfig.defaultMinLoaderDuration;
+          let value: unknown;
+          if (
+            match.route.options.loader &&
+            minDuration &&
+            !isCacheFresh(cache.get(routeKey(match.route, location)))
+          ) {
+            [value] = await Promise.all([
+              runLoader(match, location, controller.signal),
+              sleep(minDuration),
+            ]);
+          } else {
+            value = await runLoader(match, location, controller.signal);
+          }
+          if (seq !== navigationSeqRef.current || controller.signal.aborted)
+            return;
+          if (match.route.options.loader)
+            data.set(routeKey(match.route, location), value);
+          loaderErrors.delete(match.route.id);
+          beforeLoadErrors.delete(match.route.id);
         } catch (error) {
-          const schemaError = toError(error);
+          const loaderError = toError(error);
           if (seq === navigationSeqRef.current && !controller.signal.aborted)
-            loaderErrors.set(match.route.id, schemaError);
-          errors.set(match.route.id, schemaError);
+            loaderErrors.set(match.route.id, loaderError);
+          errors.set(match.route.id, loaderError);
           break;
         }
       }
-      try {
-        const minDuration =
-          match.route.options.minLoaderDuration ??
-          routerConfig.defaultMinLoaderDuration;
-        let value: unknown;
-        if (
-          match.route.options.loader &&
-          minDuration &&
-          !isCacheFresh(cache.get(routeKey(match.route, location)))
-        ) {
-          [value] = await Promise.all([
-            runLoader(match, location, controller.signal),
-            sleep(minDuration),
-          ]);
-        } else {
-          value = await runLoader(match, location, controller.signal);
-        }
-        if (seq !== navigationSeqRef.current || controller.signal.aborted)
-          return;
-        if (match.route.options.loader)
-          data.set(routeKey(match.route, location), value);
-        loaderErrors.delete(match.route.id);
-        beforeLoadErrors.delete(match.route.id);
-      } catch (error) {
-        const loaderError = toError(error);
-        if (seq === navigationSeqRef.current && !controller.signal.aborted)
-          loaderErrors.set(match.route.id, loaderError);
-        errors.set(match.route.id, loaderError);
-        break;
-      }
-    }
     } // end of the loader phase (skipped entirely when a beforeLoad guard failed)
-    } // end of the guard chain block
     if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
     // An invalidate that landed while this navigation was pending refreshed
     // the cache without touching the pending snapshot. Adopt any fresher

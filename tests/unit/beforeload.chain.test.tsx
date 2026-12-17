@@ -71,6 +71,37 @@ describe('beforeLoad guard chain', () => {
     expect(snapshot().matches.at(-1)?.route.id).toBe('/admin/$section/users');
   });
 
+  it('does not mount a loaderless route while its beforeLoad guard is pending', async () => {
+    let releaseGuard!: () => void;
+    let guardEntered = false;
+    const gate = new Promise<void>(resolve => { releaseGuard = resolve; });
+    const guardError = new Error('denied');
+    const tree = root([
+      node('/', '/', { component: () => <p>home</p> }),
+      node('/secret', '/secret', {
+        beforeLoad: async () => {
+          guardEntered = true;
+          await gate;
+          throw guardError;
+        },
+        component: () => <p>secret</p>,
+      }),
+    ]);
+    setRouterConfig(tree);
+    window.history.replaceState(null, '', '/');
+    render(<Router routes={tree} />);
+    await screen.findByText('home');
+    let navigation!: Promise<void>;
+    act(() => { navigation = routerRuntime.navigate('/secret'); });
+    await vi.waitFor(() => expect(guardEntered).toBe(true));
+    expect(screen.queryByText('secret')).toBeNull();
+    expect(screen.getByText('home')).toBeTruthy();
+    await act(async () => { releaseGuard(); await navigation; });
+    expect(screen.queryByText('secret')).toBeNull();
+    expect(snapshot().status).toBe('error');
+    expect(snapshot().errors.get('/secret')).toBe(guardError);
+  });
+
   it('the global hook runs first with the leaf params, then the chain', async () => {
     const order: string[] = [];
     const tree = root([
