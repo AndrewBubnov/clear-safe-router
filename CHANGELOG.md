@@ -2,6 +2,43 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.5.1
+
+### Added
+
+- **Replace mode for `setSearchParams`.** The hook's setter now
+  accepts a third `{ replace: true }` argument (also on the core
+  `updateSearchParams` / `updateRouteSearch` helpers), rewriting the
+  current history entry instead of pushing a new one — for ephemeral
+  state such as in-progress filters that should not pollute history.
+  Both the string/key form and the functional form accept it.
+
+### Fixed
+
+- **A skipped view transition no longer drops the URL write.** When
+  the browser skips a transition (e.g. `document.startViewTransition`
+  is unsupported or the transition is interrupted), the update
+  callback never runs; `browserEnv` now treats that like a throwing
+  `startViewTransition` and runs the write directly, so URL and
+  snapshot stay consistent instead of the URL silently lagging
+  behind the committed navigation.
+- **`afterLoad` no longer runs when a navigation commits errors.**
+  The hook now fires only for successful navigations, as documented;
+  previously a leaf `afterLoad` still ran after loader errors were
+  committed to the snapshot.
+- **Unmounting `Router` aborts a pending navigation.** The unmount
+  cleanup cancels the in-flight navigation (`cancelInFlight`), so
+  loaders settling after unmount can no longer commit a snapshot
+  and push a history entry into a dead tree.
+- **Cache GC is armed on the error-catch commit path.** Navigations
+  that commit through the redirect/error catch path now schedule
+  cache garbage collection like normal commits; previously their
+  entries could stay cached indefinitely.
+- **Search-params no-op detection is canonical.**
+  `updateSearchParams` now compares locations canonically (via
+  `isSameLocation`): reordered parameters or equivalent encodings
+  (`%20` vs `+`) no longer trigger a spurious reload.
+
 ## 3.5.0
 
 ### Added
