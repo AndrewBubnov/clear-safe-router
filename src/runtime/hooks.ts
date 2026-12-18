@@ -49,9 +49,9 @@ export const readRouteData = (id: string) => {
     search,
     data: dataStore.getState().get(key),
     status: state.status,
-    error: state.errors.get(id),
-    loaderError: loaderErrors.get(id) ?? null,
-    beforeLoadError: beforeLoadErrors.get(id) ?? null,
+    error: state.errors.get(resolvedId),
+    loaderError: loaderErrors.get(resolvedId) ?? null,
+    beforeLoadError: beforeLoadErrors.get(resolvedId) ?? null,
   };
 };
 
@@ -94,9 +94,9 @@ export const useRouteData = (id: string) => {
     search,
     data,
     status: state.status,
-    error: state.errors.get(id),
-    loaderError: match ? loaderErrors.get(id) ?? null : null,
-    beforeLoadError: match ? beforeLoadErrors.get(id) ?? null : null,
+    error: state.errors.get(resolvedId),
+    loaderError: match ? loaderErrors.get(resolvedId) ?? null : null,
+    beforeLoadError: match ? beforeLoadErrors.get(resolvedId) ?? null : null,
   };
 };
 /**
