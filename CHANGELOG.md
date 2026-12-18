@@ -2,6 +2,86 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.5.2
+
+### Fixed
+
+- **Async guards keep the previous snapshot visible until they pass.**
+  An async `beforeLoad` guard could reject or redirect after the target
+  snapshot had already been published, briefly mounting loaderless or
+  optimistic route components and exposing protected UI. The pending
+  snapshot is now withheld until the whole guard chain succeeds.
+- **Invalidation re-runs guards and search schemas.** Revalidation now
+  replays the matched chain's `beforeLoad` hooks and `validateSearch`
+  schemas before loaders, preserving guard/schema errors instead of
+  flipping the route back to `active`. A later invalidation can recover
+  once the guard or query is valid again.
+- **Route-scoped action hooks resolve their bound route.**
+  `Route.useAction`, `Route.useActionState`, and their `getRoute(id)`
+  counterparts now pass the route id through `submitRouteAction` and
+  resolve that route's match in the active chain. A parent layout's
+  action stays callable from a child, while global hooks keep resolving
+  the current leaf.
+- **Animated view transitions await and guard their commit callback.**
+  Navigation now waits for `startViewTransition`'s update callback
+  before publishing the final snapshot, URL, and `afterLoad`; stale
+  callbacks from superseded transitions are ignored. Loaderless routes
+  also no longer publish an intermediate `active` snapshot while a real
+  transition animates, and remain synchronous when no transition defers
+  the commit.
+- **Failed popstate navigations record the popped location as
+  `prevLocation`.** A `popstate` that fails during load now updates the
+  committed location used by the next navigation and scroll capture, so
+  `prevLocation` no longer points at the page before the popped URL.
+- **Scroll restoration keys layouts by the full location.** A parent
+  layout's scroll restoration now runs when navigating between sibling
+  child URLs and is mounted only for the effective scroll owner, so
+  saved layout scroll is restored across sibling navigations.
+- **Scroll capture reads the committed location's matches.** Capture now
+  resolves routes for the location that actually rendered instead of
+  the pending or redirected target, so `scrollRestoration` is read from
+  the page on screen.
+- **Initial navigation preserves existing history state.** Router
+  bootstrap now starts from `env.currentLocation()` rather than
+  `env.currentUrl()`, keeping the `history.state` already attached to
+  the entry.
+- **Same-URL navigation writes history state without adding an entry.**
+  A state-only navigation to the current URL without `replace` now uses
+  `replaceState` to publish the new state while leaving the history
+  stack unchanged.
+- **`Link` active and pending state uses canonical locations.**
+  `useLinkState` now compares canonical pathnames and searches, so
+  reordered query parameters, equivalent encodings, and trailing-slash
+  targets no longer render as inactive or miss pending state. Prefix
+  behavior for non-exact links without search is preserved.
+- **Route-data errors resolve bare index route ids.** `readRouteData`
+  and `useRouteData` now look up errors with the resolved route id, so
+  bare ids such as `/tasks` see errors recorded for `/tasks/`.
+- **Changing `maxCacheSize` no longer restarts navigation.** The Router
+  navigation effect is tied only to routes; updating the cache limit
+  applies the new config without tearing down listeners or re-running
+  loaders for the current URL.
+- **`minLoaderDuration` waits are abortable.** `sleep` accepts an
+  optional `AbortSignal`, and navigation passes its signal so a
+  superseded navigation stops waiting out the minimum duration.
+- **Retry delays are abortable.** Retry backoff now uses the abort-aware
+  sleep with the flight signal, so an aborted retry resolves to
+  `SUPERSEDED` immediately and clears its timer instead of waiting out
+  the delay.
+- **Cache snapshots stay synchronized with GC and
+  `enableCacheSnapshot`.** GC bookkeeping now resyncs the snapshot after
+  updating `gcExpiresAt` and clearing timers, and turning
+  `enableCacheSnapshot` off clears the stored snapshot instead of
+  leaving stale entries visible.
+
+### Documentation
+
+- README, `llms.txt`, and the shipped skill were updated with the core
+  public surface, `clear-safe-router/core` route-map augmentation,
+  hash-fragment stripping, guard/schema reruns on invalidation,
+  pathname-wide search invalidation, route-bound action hooks, and
+  effective scroll restoration.
+
 ## 3.5.1
 
 ### Added
