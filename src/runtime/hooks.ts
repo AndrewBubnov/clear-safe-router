@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { RouterSnapshot } from '../types';
 import { blockerStateStore, blockedTargetStore, cacheSnapshotStore, contextStore, dataStore, loaderErrors, beforeLoadErrors, routeKey, snapshot, subscribe } from '../core/state';
 import { resolveRouteId } from '../core/actions';
-import { rawSearchParams } from '../core/match';
+import { canonicalPathname, isSameLocation, rawSearchParams } from '../core/match';
 
 // One memo slot per schema object (stable while the route definition is
 // alive; WeakMap lets replaced schemas go). Entries are bounded by the
@@ -105,23 +105,19 @@ export const useRouteData = (id: string) => {
  * state actually flips (parity with the original clear-router Link).
  */
 export const useLinkState = (pathname: string, search: string, exact: boolean) => {
-  // Trailing slashes are not route identity for the active check: a link to
-  // `/playground` must be active at `/playground/` too (index URLs carry the
-  // slash — the reviewer's nav never lit up on a deep-linked home page).
-  const canonical = (value: string) =>
-    value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value;
   const select = () => {
     const state = snapshot();
-    const current = `${state.location.pathname}${state.location.search}`;
-    const target = `${pathname}${search}`;
+    const currentPathname = canonicalPathname(state.location.pathname);
+    const targetPathname = canonicalPathname(pathname);
+    const sameLocation = isSameLocation(state.location, { pathname, search });
     const active = search === ''
       ? exact
-        ? canonical(state.location.pathname) === canonical(pathname)
-        : pathname === '/'
-          ? state.location.pathname === '/'
-          : state.location.pathname === pathname || state.location.pathname.startsWith(`${pathname}/`)
-      : current === target;
-    const pending = current === target && state.status === 'pending';
+        ? currentPathname === targetPathname
+        : targetPathname === '/'
+          ? currentPathname === '/'
+          : currentPathname === targetPathname || currentPathname.startsWith(`${targetPathname}/`)
+      : sameLocation;
+    const pending = sameLocation && state.status === 'pending';
     return `${active ? 1 : 0}${pending ? 1 : 0}`;
   };
   const flags = useSyncExternalStore(subscribe, select, select);

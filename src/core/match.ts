@@ -209,7 +209,7 @@ export const toError = (error: unknown) => error instanceof Error ? error : new 
  * `/clients/` are the same location even though the authored strings differ
  * — `invalidate()` canonicalizes its target without the trailing slash and
  * would otherwise never recognize the index route's own location. */
-const canonicalPathname = (pathname: string) =>
+export const canonicalPathname = (pathname: string) =>
   pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>
   canonicalPathname(a.pathname) === canonicalPathname(b.pathname) && canonicalSearch(a.search) === canonicalSearch(b.search);
