@@ -120,7 +120,7 @@ export const Router = ({
       // its loaders commit (snapshot + history push) after unmount.
       cancelInFlight();
     };
-  }, [routes, maxCacheSize]);
+  }, [routes]);
   // Re-merge when the context prop object changes after mount.
   useEffect(() => {
     if (context) mergeContext(context);
