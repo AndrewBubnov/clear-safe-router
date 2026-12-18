@@ -102,7 +102,7 @@ export const Router = ({
     enableCacheSnapshot,
   ]);
   useEffect(() => {
-    if (enableCacheSnapshot ?? routerConfig.enableCacheSnapshot) syncCacheSnapshot();
+    syncCacheSnapshot();
   }, [enableCacheSnapshot]);
   useEffect(() => {
     if (context) mergeContext(context);

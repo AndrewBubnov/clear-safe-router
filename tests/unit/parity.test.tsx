@@ -273,6 +273,23 @@ describe('cache snapshot parity (original cacheSnapshot.test.ts)', () => {
     await act(async () => { syncCacheSnapshot(); });
     expect(screen.getByTestId('snapshot').textContent).toBe('[]');
   });
+
+  it('clears entries when enableCacheSnapshot is turned off', async () => {
+    const tree = root([node('/test', '/test', { loader: async () => 'data' })]);
+    window.history.replaceState(null, '', '/');
+    setRouterConfig(tree);
+    const view = (enable: boolean) => (
+      <>
+        <SnapshotProbe />
+        <Router routes={tree} enableCacheSnapshot={enable} />
+      </>
+    );
+    const { rerender } = render(view(true));
+    await act(async () => { await routerRuntime.navigate('/test'); });
+    expect(JSON.parse(screen.getByTestId('snapshot').textContent ?? '[]')).toHaveLength(1);
+    rerender(view(false));
+    await waitFor(() => expect(screen.getByTestId('snapshot').textContent).toBe('[]'));
+  });
 });
 
 const SnapshotProbe = () => {

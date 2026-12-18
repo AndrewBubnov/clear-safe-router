@@ -277,4 +277,5 @@ export const scheduleGc = (matches: RouteMatch[], location: RouterLocation) => {
       syncCacheSnapshot();
     }, entry.gcTime);
   }
+  syncCacheSnapshot();
 };

@@ -46,6 +46,19 @@ const runInvalidate = async (target?: Parameters<typeof routerRuntime.invalidate
 afterEach(() => { cleanup(); resetRouterState(); vi.restoreAllMocks(); });
 
 describe('invalidate parity (original invalidate.test.ts)', () => {
+  it('updates gcExpiresAt in the cache snapshot immediately when leaving and returning to a route', async () => {
+    const tree = root([
+      node('/a', '/a', { loader: async () => 'a', staleTime: Infinity, gcTime: 10000, component: () => <p>A</p> }),
+      node('/b', '/b', { loader: async () => 'b', component: () => <p>B</p> }),
+    ]);
+    renderAt('/a', tree);
+    await screen.findByText('A');
+    await act(async () => { await routerRuntime.navigate('/b'); });
+    expect(typeof cachedAt('/a')?.gcExpiresAt).toBe('number');
+    await act(async () => { await routerRuntime.navigate('/a'); });
+    expect(cachedAt('/a')?.gcExpiresAt).toBeUndefined();
+  });
+
   it('invalidates a cached path and re-fetches it', async () => {
     const loader = vi.fn().mockResolvedValueOnce('old data').mockResolvedValue('fresh data');
     const tree = root([
