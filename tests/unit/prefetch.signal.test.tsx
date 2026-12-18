@@ -177,23 +177,27 @@ describe('prefetch signal reaches guards', () => {
 });
 
 describe('retry delay honors the abort', () => {
-	it('an abort during the retry pause resolves quietly instead of throwing the loader error', async () => {
+	it('an abort during the retry pause resolves immediately instead of waiting for the timer', async () => {
 		vi.useFakeTimers();
-		const controller = new AbortController();
-		const loader = vi.fn().mockRejectedValue(new Error('network down'));
-		const promise = runLoader(matchFor({ loader, retry: { count: 1, delay: 5000 } }), loc(), controller.signal);
-		await vi.advanceTimersByTimeAsync(1);
-		expect(loader).toHaveBeenCalledTimes(1);
-		// The navigation is superseded while the retry delay is pending.
-		controller.abort();
-		const value = await Promise.all([promise, vi.advanceTimersByTimeAsync(5000)]).then(([resolved]) => resolved);
-		// Quiet supersede: no thrown error — the run resolves to the SUPERSEDED
-		// sentinel because a newer load owns the key.
-		expect(value).toBe(SUPERSEDED);
-		const { loaderErrors, beforeLoadErrors } = await import('../../src/core/state');
-		expect(loaderErrors.size).toBe(0);
-		expect(beforeLoadErrors.size).toBe(0);
-		expect([...cache.keys()]).toEqual([]);
-		vi.useRealTimers();
+		try {
+			const controller = new AbortController();
+			const loader = vi.fn().mockRejectedValue(new Error('network down'));
+			const promise = runLoader(matchFor({ loader, retry: { count: 1, delay: 5000 } }), loc(), controller.signal);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(loader).toHaveBeenCalledTimes(1);
+			// The navigation is superseded while the retry delay is pending.
+			controller.abort();
+			const value = await promise;
+			// Quiet supersede: no thrown error — the run resolves to the SUPERSEDED
+			// sentinel because a newer load owns the key.
+			expect(value).toBe(SUPERSEDED);
+			expect(vi.getTimerCount()).toBe(0);
+			const { loaderErrors, beforeLoadErrors } = await import('../../src/core/state');
+			expect(loaderErrors.size).toBe(0);
+			expect(beforeLoadErrors.size).toBe(0);
+			expect([...cache.keys()]).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

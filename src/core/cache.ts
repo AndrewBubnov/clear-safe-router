@@ -11,6 +11,7 @@ import {
   type Flight,
 } from "./state";
 import { routerConfig } from "./config";
+import { sleep } from "./match";
 import type {
   CacheReason,
   CacheSnapshotEntry,
@@ -206,7 +207,7 @@ export const runLoader = (
       const count = typeof retry === "number" ? retry : retry?.count ?? 0;
       const delay = typeof retry === "number" ? 0 : retry?.delay ?? 0;
       if (attempts <= count) {
-        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (delay) await sleep(delay, requestSignal);
         // An abort during the retry pause is a supersede, not a failure: the
         // navigation is already someone else's — resolve quietly instead of
         // throwing the original error into the error maps.
