@@ -154,19 +154,22 @@ it keep rendering; the failed level shows its `errorFallback` *without* its
 layout (layouts routinely read their own loader data unguarded, so mounting
 one with no data crashes before the fallback can show); descendants of the
 failed level do not mount. On retry (`invalidate()` from the fallback), the
-snapshot stays in `error` until the whole chain has revalidated — a parent
-that recovers first does not flip the screen to `active` while descendants
-that never loaded are still in flight; those descendants render their
-`pendingFallback` until their data commits. Reading failures: the
+chain's `beforeLoad` guards and `validateSearch` schemas are re-checked first,
+then the snapshot stays in `error` until the whole chain has revalidated — a
+parent that recovers first does not flip the screen to `active` while
+descendants that never loaded are still in flight; those descendants render
+their `pendingFallback` until their data commits. Reading failures: the
 `errorFallback` props (`error` + ready-made `invalidate`), a parent layout,
 or imperative `read()`.
 
 The built-in `<p role="alert">` is deliberately minimal — text only, no
 retry button and no translatable copy. Retry UX belongs to an app-level
 `errorFallback`: it receives `invalidate` as a ready-made retry prop —
-calling it re-runs the route loaders, clears the route's error maps and
-flips the route back to content once data commits (`useInvalidate()`
-inside the fallback component works too).
+calling it re-checks guards/schema, re-runs the route loaders, clears the
+route's error maps and flips the route back to content once data commits
+(`useInvalidate()` inside the fallback component works too). A guard/schema
+failure stays an error (or redirects), so retrying cannot bypass authorization
+or validation.
 
 ```tsx
 import { Router, type ErrorFallbackProps } from 'clear-safe-router';

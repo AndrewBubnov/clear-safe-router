@@ -31,9 +31,26 @@ head, this copy describes the version you installed.
 
 - `clear-safe-router` — React API (`Router`, `Link`, route helpers, hooks,
   public types); types in `dist/types/index.d.ts`.
-- `clear-safe-router/core` — headless kernel: navigation, matching, loaders,
-  guards, caching, actions, state. Framework-free; types in
-  `dist/types/core/`.
+- `clear-safe-router/core` — headless kernel; framework-free; types in
+  `dist/types/core/`. Public surface:
+  - env/config: `RouterEnv`, `nullEnv`, `setRouterEnv`, `getRouterEnv`,
+    `routerConfig`, `configureRouter`;
+  - state/stores: `snapshot`, `subscribe`, `initialLocation`, `routeKey`,
+    `contextStore`, `dataStore`, `blockerStateStore`, `blockedTargetStore`,
+    `cacheSnapshotStore`, `syncCacheSnapshot`, `resetRouterState`;
+  - navigation/data: `navigate`, `invalidate`, `prefetch`, `submitRouteAction`,
+    `updateSearchParams`, `updateRouteSearch`, `setRouterConfig`,
+    `setupRevalidation`, `stopPolling`, `commit`, `loadLocation`,
+    `handlePopState`, `processBlockedTarget`;
+  - matching/URLs: `matchRoutes`, `interpolate`, `formatSearch`,
+    `resolveTarget`, `splitLocation`, `isSameLocation`;
+  - scroll: `captureScroll`, `applyScrollRestoration`, `restoreScrollNow`;
+  - types: route, loader, guard, snapshot, cache, blocker, and typed-destination
+    types.
+  Low-level primitives (`commit`, `loadLocation`, `handlePopState`, matching,
+  scroll) assume the host coordinates env/tree/state like `navigate`; prefer
+  `navigate` unless writing an adapter or test harness. Exported stores expose
+  `getState`/`setState`/`subscribe`.
 - `clear-safe-router/browser-env` — browser `RouterEnv` implementation,
   reusable by non-React adapters.
 - `clear-safe-router/vite` — Vite plugin: generates the route tree and the
@@ -94,6 +111,24 @@ head, this copy describes the version you installed.
   the repository).
 - Route conventions: `__root.tsx` is required; `index.tsx`, `route.tsx`,
   `$param.tsx`, and `$.tsx` are supported. See the README for the full table.
+
+## Behavior notes
+
+- Hash fragments in string navigation targets (`navigate`, `Link`, string
+  invalidation targets) are stripped by `splitLocation`; there is no hash mode.
+- `invalidate()` and route actions re-run matched `beforeLoad` guards and
+  `validateSearch` schemas before loaders, so retry cannot bypass guards or
+  schema validation.
+- Concrete invalidation targets select cached entries by pathname, so
+  `invalidate('/path?x=1')` refreshes every cached search variant of `/path`.
+  `submitRouteAction` invalidates the current location with `force: true` and
+  has the same pathname-wide search-variant effect.
+- Route-object actions (`Route.useAction`, `getRoute(id).useAction`, and their
+  `useActionState` variants) resolve that route id in the active chain; global
+  action hooks resolve the current leaf.
+- `scrollRestoration` is read from the deepest matched route declaring it
+  (explicit `false` mutes a parent), so a layout option covers sibling child
+  navigations too.
 
 ## Development (repository only — requires a checkout)
 

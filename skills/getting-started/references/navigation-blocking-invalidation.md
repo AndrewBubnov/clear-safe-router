@@ -15,6 +15,8 @@ navigate(-1);                             // browser back
 `to`/params shape fails at compile time. `search` carries its leading `?`
 everywhere downstream (Location, cache keys). The navigate call resolves the
 target through the same pipeline as a `<Link>` click: guards, loader, blockers.
+Hash fragments are stripped from string targets (`navigate('/users/42#team')`
+lands on `/users/42`); there is no hash mode.
 
 ## Blocking (useBlocker)
 
@@ -46,20 +48,32 @@ await invalidate(undefined, { staleOnly: true }); // revalidate only already-sta
 await invalidate({ all: true }); // revalidate every cache entry — cache-only, for logout/locale/permission-style "the world changed" moments
 ```
 
-Invalidation re-runs the loaders of the whole chain the target URL matches
-(parent layouts first, then the leaf — a layout loader has its own cache
-key). The chain is matched at the target's own URL: descendants of the
-target (the detail routes below an invalidated section) are separate cache
-locations and are not included unless `{ withChildren: true }` widens the
-target to every cached descendant URL. Only results matching the currently
-active `pathname + search` update the on-screen data.
-The target is canonicalized (trailing slashes, duplicate segments).
-Invalidations issued in the same turn (chained awaits, several calls in one
-handler, a parent and its child listed together) share one loader run per
-cache key — beyond the loads the route's own navigation performs. Use for
-post-mutation refreshes. The split to remember: the route whose action ran is
-invalidated automatically — related routes are manual. `useSubmitAction` adds
-dependent invalidations automatically.
+Invalidation first re-checks the matched chain's `beforeLoad` guards and
+`validateSearch` schemas (parent to leaf), then re-runs the loaders of the
+whole chain the target URL matches (parent layouts first, then the leaf — a
+layout loader has its own cache key). A guard/schema failure stays an error and
+a redirect replaces the location, so retry via `invalidate()` never bypasses
+authorization or query validation. The chain is matched at the target's own
+URL: descendants of the target (the detail routes below an invalidated section)
+are separate cache locations and are not included unless
+`{ withChildren: true }` widens the target to every cached descendant URL.
+Only results matching the currently active `pathname + search` update the
+on-screen data.
+
+Targets select cached entries by pathname. Concrete path targets with or
+without a query string refresh every cached `pathname + search` variant of that
+path: `invalidate('/users?tab=2')` refreshes all cached `/users` search variants
+(and adds that exact target when forcing); the query is not a filter. Patterns
+match all cached search variants of matching paths too. The target is
+canonicalized (trailing slashes, duplicate segments). Invalidations issued in
+the same turn (chained awaits, several calls in one handler, a parent and its
+child listed together) share one loader run per cache key — beyond the loads
+the route's own navigation performs. Use for post-mutation refreshes. The split
+to remember: the current location's chain is invalidated automatically after an
+action — related routes are manual. `submitRouteAction` invalidates the current
+pathname + search with `force: true` (so all cached search variants of that
+pathname refresh). `useSubmitAction` adds dependent invalidations
+automatically.
 
 ### Recipe: a mutation in a child route — refresh the parent and its siblings
 
@@ -95,7 +109,7 @@ actions: ({ params }) => ({
   rename: async (name: string) => {
     await api.renameProject(params.projectId, name);   // 1. the mutation itself
     await invalidate(['/projects']);                    // 2. list screen
-    await invalidate(`/projects/${params.projectId}`);  // 3. detail screen — auto anyway: the action's OWN route
+    await invalidate(`/projects/${params.projectId}`);  // 3. detail screen — auto anyway: current location chain
     await invalidate('/dashboard');                     // 4. anywhere aggregates are shown
   },
 }),
@@ -103,12 +117,13 @@ actions: ({ params }) => ({
 
 Rules that keep this from sprawling:
 
-- **The action's own route is invalidated automatically** (step 3 is a no-op
+- **The current location is invalidated automatically** (step 3 is a no-op
   here, listed for completeness) — list only the OTHER routes.
 - **List routes, not entities.** `/projects/:id` as a pattern invalidates
-  every detail you have cached; `/projects` only the list at its current
-  search. A screen whose search changed shows different data by design —
-  it does not share the cache entry, so it does not need invalidating.
+  every cached detail; `/projects` refreshes the list at every cached search
+  variant (target selection is by pathname, not by the query in the target).
+  Search combinations remain separate cache entries for rendering, but a
+  concrete pathname invalidation refreshes all of them.
 - **Chain them in one handler** — coalesced into one loader run per cache key,
   so N screens cost one fetch each, not one fetch per `invalidate` call.
 - **Verify by navigation, not by trust**: after the action, SPA-navigate to
@@ -154,14 +169,22 @@ const { submit, isSubmitting, data, error } = useSubmitAction('saveNote', {
 await submit(payload); // runs the action, then invalidates affected cache
 ```
 
-Actions are route-owned mutations; after a successful action the affected
-loader data is invalidated so the UI reflects the mutation without manual
-refreshes. `useSubmitAction` state mirrors the **latest** attempt only — a
-slow earlier submit finishing late does not overwrite a faster later one's
-data/error or pending flag (each caller still receives its own outcome).
-`onSuccess`/`onError` run after the action has settled, outside its error
-handling: exceptions they throw are logged, never misreported as action
-errors.
+Actions are route-owned mutations; after a successful action the current
+location's route chain is invalidated with `force: true` (every cached search
+variant of the current pathname refreshes) so the UI reflects the mutation
+without manual refreshes. `useSubmitAction` state mirrors the **latest**
+attempt only — a slow earlier submit finishing late does not overwrite a
+faster later one's data/error or pending flag (each caller still receives its
+own outcome). `onSuccess`/`onError` run after the action has settled, outside
+its error handling: exceptions they throw are logged, never misreported as
+action errors.
+
+The global hooks (`useAction`, `useRouteActionState`, `useSubmitAction`) are
+name-agnostic and resolve the current **leaf** route. Route-object methods
+(`Route.useAction`, `Route.useActionState`) and `getRoute(id).useAction` /
+`useActionState` are bound to that route id and resolve its match in the
+active chain — a parent layout's action stays callable while a child is active,
+while a route outside the active chain has no match and throws.
 
 Programmatic (non-form) mutations use `useRouteActionState(name)` from
 `clear-safe-router` — `{ run, isPending, data, error }`, same latest-attempt
@@ -174,10 +197,12 @@ name — as an object member it never collided.
 ## Scroll restoration
 
 Route option `scrollRestoration: true` (window) or an array of container ids
-(`'feed'`, `'gallery'`). Router prop `defaultScrollRestorationBehavior:
-'auto' | 'smooth' | 'instant'`. Paired with browser history so Back restores
-the scroll position of the previous entry; the `useRestoreScroll()` hook is
-available for manual triggers.
+(`'feed'`, `'gallery'`). The deepest matched route that declares it wins (an
+explicit `false` on a child mutes a parent), so a layout option covers all of
+its children including sibling-to-sibling navigations. Router prop
+`defaultScrollRestorationBehavior: 'auto' | 'smooth' | 'instant'`. Paired with
+browser history so Back restores the scroll position of the previous entry; the
+`useRestoreScroll()` hook is available for manual triggers.
 
 ## View transitions (adapter extra)
 
@@ -187,11 +212,11 @@ transition duration set per navigation.
 
 ## Guardrails
 
-- **Don't list the current route in a manual `invalidate([...])`.** The route
-  whose action ran is invalidated automatically; listing it again produces a
-  duplicate loader run — and under `failureMode`-style retry semantics a second
-  request can consume a scheduled failure and make a rollback look broken.
-  List only OTHER affected routes.
+- **Don't list the current route in a manual `invalidate([...])`.** The current
+  location's chain is invalidated automatically after an action; listing it
+  again produces a duplicate loader run — and under `failureMode`-style retry
+  semantics a second request can consume a scheduled failure and make a rollback
+  look broken. List only OTHER affected routes.
 - **The cache is keyed by route + search, not by entity.** After a mutation,
   a task list, a project card and a dashboard that read the same fact will NOT
   update on their own — invalidate each affected route and verify the
@@ -202,10 +227,10 @@ transition duration set per navigation.
 - **One in-flight mutation per entity.** Items are blocked while their request
   is in flight; allowing parallel mutations needs per-entity pending state and
   a deterministic rollback order — don't hide that in a shared hook early.
-- **Test failure→retry→data, not just one failure.** Retry clears the error
-  AND refetches: verify the full cycle (error UI → retry → data loaded, section
-  layout stays mounted) and repeat the sequence (success → failure → success)
-  for one-shot failure modes.
+- **Test failure→retry→data, not just one failure.** Retry re-checks guards and
+  schema validation, clears the error AND refetches: verify the full cycle
+  (error UI → retry → data loaded, section layout stays mounted) and repeat the
+  sequence (success → failure → success) for one-shot failure modes.
 - **Verify with direct URLs and Back.** The checklist: `/definitely-not-a-route`
   → 404 inside the shell; a redirect target → lands correctly; browser Back
   within `staleTime` → cached data; console clean of errors.

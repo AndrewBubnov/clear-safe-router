@@ -97,6 +97,34 @@ every platform operation goes through the `RouterEnv` seam. The React layer is
 an adapter on top of it; the same seam is the integration point for other view
 layers.
 
+#### Core public surface
+
+`clear-safe-router/core` exports both the high-level navigation API and the
+lower-level primitives adapters and tests are built from:
+
+- **Environment and config:** `RouterEnv`, `nullEnv`, `setRouterEnv`,
+  `getRouterEnv`, scroll env types, `routerConfig`, `configureRouter`.
+- **State and stores:** `snapshot`, `subscribe`, `initialLocation`, `routeKey`,
+  `contextStore`, `dataStore`, `blockerStateStore`, `blockedTargetStore`,
+  `cacheSnapshotStore`, `syncCacheSnapshot`, `resetRouterState`.
+- **Navigation and data:** `navigate`, `invalidate`, `prefetch`,
+  `submitRouteAction`, `updateSearchParams`, `updateRouteSearch`,
+  `setRouterConfig`, `setupRevalidation`, `stopPolling` — plus the low-level
+  `loadLocation`, `commit`, `handlePopState`, and `processBlockedTarget`.
+- **Matching and URLs:** `matchRoutes`, `interpolate`, `formatSearch`,
+  `resolveTarget`, `splitLocation`, `isSameLocation`.
+- **Scroll:** `captureScroll`, `applyScrollRestoration`, `restoreScrollNow`.
+- **Types:** route, loader, guard, snapshot, cache, blocker, and
+  typed-destination types.
+
+Most hosts call the high-level functions (`navigate`, `invalidate`, `prefetch`,
+`submitRouteAction`, `snapshot`, `subscribe`). The low-level primitives
+(`commit`, `loadLocation`, `handlePopState`, matching and scroll helpers) expect
+the host to coordinate the env, route tree and state the same way `navigate`
+does; prefer `navigate` unless writing an adapter or test harness. The exported
+stores are plain store objects with `getState`/`setState`/`subscribe` for custom
+UI adapters.
+
 ### 1. Add the Vite plugin
 
 ```ts
@@ -243,15 +271,19 @@ If the list page itself sits in `invoices.tsx` (or `route.tsx` with its own page
 `routeTree.gen.ts` (do not edit) contains two things:
 
 ```ts
+import { Route as r0 } from './routes/index';
+import { Route as r1 } from './routes/about';
+import { Route as r2 } from './routes/products/$productId';
+
 // 1. The runtime tree the <Router> consumes
 export const routeTree = { /* nested RouteNode tree with resolved paths */ };
 
-// 2. A module augmentation registering your route IDs with the library
-declare module 'clear-safe-router' {
+// 2. A module augmentation registering your route IDs with the core library
+declare module 'clear-safe-router/core' {
   export interface TypedRouterRouteMap {
-    '/': unknown;
-    '/about': unknown;
-    '/products/$productId': unknown;
+    '/': typeof r0;
+    '/about': typeof r1;
+    '/products/$productId': typeof r2;
     // ...
   }
 }
@@ -261,7 +293,7 @@ Every typed API — `Link`'s `to`, `useNavigate`, `Route.useParams()`, `Route.us
 
 ## Deployment (static hosting)
 
-The router uses the History API (`pushState` + `popstate`) exclusively — there is no hash mode. Deep links and page refreshes therefore need an SPA fallback on static hosts: every path must serve `index.html`, otherwise refreshing e.g. `/about` returns 404.
+The router uses the History API (`pushState` + `popstate`) exclusively — there is no hash mode, and hash fragments in string navigation targets are stripped (see [Link](#link)). Deep links and page refreshes therefore need an SPA fallback on static hosts: every path must serve `index.html`, otherwise refreshing e.g. `/about` returns 404.
 
 The playground in this repo deploys as-is: `vercel.json` builds only the playground (`npm run build:playground`), publishes its `dist-playground/` output, and rewrites every path to `index.html`:
 
@@ -504,7 +536,6 @@ Catch-all routes take their special param:
 |------|------|---------|-------------|
 | `to` | route ID (typed) | required (unless `toRaw`) | Target route ID; must exist in the generated registry |
 | `toRaw` | `string` | required (unless `to`) | Raw URL escape hatch |
-| `pathname` | `string` | required (unless `to`/`toRaw`) | A raw, already-resolved location — the shape of `location.prevLocation` and every committed snapshot location. `search` is a formatted query string (leading `?` optional); no interpolation happens |
 | `params` | `Record<string, string \| number>` | required for `$segments` | Segment values (URL-encoded). Missing params throw at runtime and fail type checking |
 | `search` | `string` — or, for a target with `validateSearch`, a `Partial` of its read type **plus any free-form keys**; without a schema, a permissive record | `undefined` | Query string or object appended to the target — see [Typed search](#typed-search-validatesearch) |
 | `state` | `unknown` | `undefined` | Arbitrary value attached to the history entry |
@@ -521,6 +552,8 @@ Catch-all routes take their special param:
 | `pendingClassName` | `string` | `'pending'` | Applied while the link's target is loading |
 
 Active matching: `'/'` matches only exactly `'/'`; any other target is active on exact match or — with the default `exact={false}` — on nested URLs too. Pass `exact` on contextual links (e.g. a back-link to `/settings`) when a child URL should not keep the link active.
+
+**Hash fragments are stripped.** The router routes only `pathname` and `search`; `splitLocation` drops `#...` from string targets, so `<Link toRaw="/docs#install">` and `navigate('/docs#install')` both land on `/docs`. There is no hash mode.
 
 **Accessibility:** active links expose `aria-current="page"`, loading targets expose `aria-busy="true"`; both are omitted when inactive. Extra `data-*`/`aria-*` props are forwarded to the rendered element.
 
@@ -659,7 +692,7 @@ Rules of the recipe:
 ```tsx
 // pages/ProductPage.tsx — optimistic rename, the two worlds glued together:
 const RenameButton = ({ productId }: { productId: string }) => {
-  const rename = getRoute('/products/$productId').useAction('rename');
+  const rename = getRoute('/products/$productId').useAction('rename'); // bound to that route id
   const queryClient = useQueryClient();
   const onClick = async (nextTitle: string) => {
     const previous = queryClient.getQueryData(['product', productId]); // 1) snapshot for rollback
@@ -799,7 +832,7 @@ retry: 3                       // up to 3 additional attempts
 retry: { count: 3, delay: 500 } // with 500ms between attempts
 ```
 
-Route-level `retry` overrides `defaultRetry` on the `<Router>`. Retry is applied to the router's cache revalidation pipeline, so it works uniformly for initial loads, revalidations, `invalidate()` and `prefetch()` — the loader is the single source of truth for route data.
+Route-level `retry` overrides `defaultRetry` on the `<Router>`. Retry is applied to the router's cache revalidation pipeline, so it works uniformly for initial loads, revalidations, `invalidate()` and `prefetch()` — the loader is the single source of truth for route data. Revalidation also re-runs the matched chain's `beforeLoad` guards and `validateSearch` schemas before loaders (see [`useInvalidate()`](#useinvalidate)), so retrying never bypasses authorization or query validation.
 
 ## Redirects (`beforeLoad`)
 
@@ -830,7 +863,7 @@ A redirect aborts the current navigation chain and loads the target location ins
 
 ## Route Actions
 
-Route-scoped mutations. After a successful action, the route it was triggered from is automatically invalidated (its loader re-runs in the background). Handlers may type their payload narrowly — the declared option type admits any narrower payload:
+Route-scoped mutations. After a successful action, the current location's matched route chain is automatically invalidated (its loaders re-run in the background; every cached search variant of the current pathname is refreshed). Handlers may type their payload narrowly — the declared option type admits any narrower payload:
 
 ```tsx
 export const Route = createFileRoute('/notes')({
@@ -866,24 +899,29 @@ const add = useAction('add');
 await add({ text: 'Hello' });
 ```
 
-The global hook is name-agnostic. **On the route object the same methods are
-fully typed** — the action name, its payload and the result type all come from
-the route's own `actions` declaration, no annotations needed:
+The global hook (`useAction`, `useRouteActionState`, `useSubmitAction`) is
+name-agnostic and resolves actions against the **leaf** route (the one that
+matched the URL). **On the route object the same methods are fully typed** —
+the action name, its payload and the result type all come from the route's own
+`actions` declaration, no annotations needed:
 
 ```tsx
-// inside the route's component (or anywhere, via getRoute):
-const add = Route.useAction('add');
+// inside the route's component:
+const add = Route.useAction('add'); // bound to this route id
 await add({ text: 'Hello' }); // payload typed: { text: string }
 
+// by route id — resolves that route's match in the active chain:
 const { run, isPending, data, error } = getRoute('/notes').useActionState('add');
 await run({ text: 'Hello' }); // data: { id: string } — the action's return type
 // @ts-expect-error unknown names and wrong payloads are compile errors
 Route.useAction('deleto');
 ```
 
-Actions resolve against the **leaf** route (the one that matched the URL) —
-declare them on the route whose component calls them, the same rule the
-loader already follows.
+Route-object and `getRoute(id)` action hooks are bound to that route id: they
+resolve its match in the active chain, so a parent layout's action stays
+callable while a child route is active. A route outside the active chain has no
+match and throws. Prefer them inside that route's subtree; use the global hooks
+when you need the current leaf explicitly.
 
 ### `useRouteActionState()`
 
@@ -901,9 +939,11 @@ await run({ text: 'Hello' }); // resolves to { data, error }, never throws
 // isPending while the action is in flight; data/error mirror the last attempt
 ```
 
-The global hook is name-agnostic (no route identity) and takes no generics —
-the typed variant lives on the route object and `getRoute(id)`, where the name,
-payload and result type come from the route's own `actions` declaration:
+The global hook is name-agnostic (no route identity; resolves the current leaf)
+and takes no generics — the typed variant lives on the route object and
+`getRoute(id)`, where the name, payload and result type come from the route's
+own `actions` declaration and the call is bound to that route id in the active
+chain:
 
 ```tsx
 const { run, isPending, data, error } = getRoute('/notes').useActionState('add');
@@ -914,7 +954,7 @@ await run({ text: 'Hello' }); // payload and data typed from the actions declara
 
 - **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). With neither configured, the router renders a minimal built-in fallback — `<p role="alert">{error.message}</p>` — so a failed loader is always visible, never a silent empty page. The built-in fallback is deliberately text-only: it carries no retry button (and no translatable copy), so apps that want a retry affordance set an `errorFallback` of their own. The error object is also available via typed status APIs.
 - **Render errors** → the router-level `errorBoundary` prop.
-- **Retry affordance** — a failed loader is retried by re-invalidating the current location: `invalidate()` re-runs the route loaders, clears the route's error maps and flips the route back to content once data commits. A router-level default with a retry button is a few lines:
+- **Retry affordance** — a failed loader is retried by re-invalidating the current location: `invalidate()` re-checks the matched chain's `beforeLoad` guards and `validateSearch` schemas, re-runs the route loaders, clears the route's error maps and flips the route back to content once data commits. A guard/schema failure stays an error (or redirects), so retrying cannot bypass authorization or validation. A router-level default with a retry button is a few lines:
 
 ```tsx
 import { Router, useInvalidate } from 'clear-safe-router';
@@ -988,7 +1028,7 @@ export const Route = createFileRoute('/feed')({
 });
 ```
 
-Positions are captured on navigation away and restored when you come back. The option is read from the deepest matched route that declares it, so setting `scrollRestoration` on a layout or parent covers all of its children. Restoration also re-fires when the same route renders with different params (`/item/1` → `/item/2`), not just on route mount. For content that arrives *after* the automatic restore (deferred data, late chunks, `useEffect` fetches), restore manually:
+Positions are captured on navigation away and restored when you come back. The option is read from the deepest matched route that declares it (an explicit `false` on a child mutes a parent's option), so setting `scrollRestoration` on a layout or parent covers all of its children — including navigations between sibling children. Restoration also re-fires when the same route renders with different params (`/item/1` → `/item/2`), not just on route mount. For content that arrives *after* the automatic restore (deferred data, late chunks, `useEffect` fetches), restore manually:
 
 ```tsx
 const restoreScroll = useRestoreScroll();
@@ -1015,7 +1055,7 @@ navigate({ toRaw: '/runtime/path', search: '?x=1', state: { from: 'home' }, repl
 navigate(-1);                                                         // back
 ```
 
-The typed form checks route existence and params exactly like `<Link to>`. Navigation state is read via `useLocation()`.
+The typed form checks route existence and params exactly like `<Link to>`. String targets strip hash fragments just like `Link` (`navigate('/about#team')` lands on `/about`). Navigation state is read via `useLocation()`.
 
 ### `Route.useErrors()`
 
@@ -1108,7 +1148,11 @@ await invalidate('/about', { force: false });       // cache-only (never fetch u
 
 Returns `{ path, data, error }[]` — one entry per revalidated route. A successful revalidation of the active route also resets its status to `active`, so recovering from an error page is just `await invalidate()`. Pattern targets are always cache-only — they never fetch the pattern itself. Pattern segments accept both spellings: `/post/$id` and `/post/:id` match the same cached entries.
 
-Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. The chain is matched at the target's own URL: descendants of the target (the detail routes below an invalidated section) are separate cache locations and are not included unless `{ withChildren: true }` widens the target to every cached descendant URL. A route action revalidates the same way (it invalidates its own path with `force: true`).
+**Guards and search schemas run again.** Before any loader starts, revalidation re-runs the matched chain's `beforeLoad` hooks parent-to-leaf and parses `validateSearch` for every matched route. A guard error or schema failure is returned as an error (and rendered by `errorFallback`); a redirect replaces the location. `invalidate()` therefore cannot bypass an authorization check or accept an invalid query string.
+
+**Targets select cached entries by pathname.** Concrete path targets — with or without a query string — match every cached `pathname + search` variant of that path, rather than filtering to the query in the target. `invalidate('/posts?tab=2')` refreshes all cached `/posts` search variants (and adds the exact `/posts?tab=2` target when forcing). The query in the target is not a filter.
+
+Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. The chain is matched at the target's own URL: descendants of the target (the detail routes below an invalidated section) are separate cache locations and are not included unless `{ withChildren: true }` widens the target to every cached descendant URL. A route action revalidates the same way: `submitRouteAction` invalidates the current location with `force: true`, which refreshes every cached search variant of the current pathname as well.
 
 Invalidations issued in the same turn share one loader run per cache key. Chained `await invalidate()` calls, several `invalidate()` calls in one handler, or listing a parent and its child together each produce a single refetch: later calls ride the first run's fresh result instead of deleting it and fetching again. (Request counters that also count the route's own navigation loads will show one run per navigation plus one per invalidated key.) A call in a later turn (a new user action, focus/online revalidation) refetches normally.
 

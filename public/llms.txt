@@ -12,7 +12,7 @@
 ## Public Entry Points
 
 - [React API](src/index.tsx): Root `clear-safe-router` barrel: `Router`, `Link`, route helpers, hooks, and public types.
-- [Headless core](src/core/index.ts): `clear-safe-router/core`; curated framework-free API for navigation, matching, loaders, guards, caching, actions, and state.
+- [Headless core](src/core/index.ts): `clear-safe-router/core`; curated framework-free API for navigation, matching, loaders, guards, caching, actions, and state — plus low-level adapter primitives (`commit`, `loadLocation`, `handlePopState`, scroll helpers, and stores).
 - [Browser environment](src/browser-env.ts): `clear-safe-router/browser-env`; DOM implementation of `RouterEnv` reusable by non-React adapters.
 - [Vite plugin](src/vite-plugin/index.ts): `clear-safe-router/vite`; generates the route tree and typed route registry.
 - [Core build entry](src/core-entry.ts): Thin Rollup entry that re-exports `src/core`; contains no logic.

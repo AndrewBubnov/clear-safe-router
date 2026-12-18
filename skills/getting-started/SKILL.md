@@ -103,16 +103,19 @@ The whole surface, one line each — details live in the references (load by
   `proceed()`/`reset()`. The most recently mounted hook owns the claim;
   ownership transfers to the next mounted hook when it unmounts.
 - **Actions** — route-owned mutations via `actions` + `useSubmitAction` (forms)
-  or `useRouteActionState` (programmatic, stateful);
-  invalidation is automatic for the CURRENT route only, related routes are
-  manual (`invalidate(...)`).
+  or `useRouteActionState` (programmatic, stateful); global hooks resolve the
+  current leaf, while `Route.*`/`getRoute(id).*` are bound to that route id in
+  the active chain. Invalidation is automatic for the CURRENT location's chain
+  only (all cached search variants of its pathname); related routes are manual
+  (`invalidate(...)`).
 - **Prefetch** — `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none'`, per-link
   override, device-aware `'auto'` (viewport on touch, hover on desktop),
   concurrency 4/2, never supersedes a running flight. Programmatic warmup for
   non-`<Link>` triggers (table rows, idle warmup): `usePrefetch()` /
   `routerRuntime.prefetch` — same machinery as `<Link prefetch>`.
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
-  behavior configurable.
+  behavior configurable; the deepest matched route declaring it wins, so a
+  layout option covers its children including sibling-to-sibling navigations.
 - **View transitions** — `isAnimated` / `animationDuration` wrap navigations in
   `startViewTransition`.
 
@@ -154,6 +157,7 @@ The whole surface, one line each — details live in the references (load by
   fallback is deliberately text-only (no retry button, no translatable
   copy); a retry affordance is an app-level `errorFallback` whose button
   calls `invalidate()` (the `useInvalidate()` hook inside components) — it
+  re-checks the chain's `beforeLoad` guards and `validateSearch` schemas,
   re-runs the route loaders, clears the error maps and flips the route back
   to content.
 - **Routes without a `loader` never have loader data.** Do not read `data` on a
@@ -185,7 +189,7 @@ router-comparison build:
 | Redirect broke Back/Forward or tests | Redirect only via `redirect()` inside `beforeLoad`; never `navigate()`/`location.href` |
 | URL changed, data is stale | Search params are part of the cache key — the loader re-runs only if the navigation went through `setSearchParams`/`Link`/`navigate`, not a manual `history` write |
 | After a mutation a RELATED screen shows stale data | The cache is keyed by route+search, not by entity — invalidate every affected route explicitly and verify each linked screen |
-| A manual `invalidate([...])` triggers a duplicate fetch | The route whose action ran is invalidated automatically; list only OTHER affected routes |
+| A manual `invalidate([...])` triggers a duplicate fetch | The current location's chain is invalidated automatically after an action; list only OTHER affected routes |
 | A cache/invalidation test "passes" | Full page reloads reset the in-memory cache — test invalidation with SPA navigation, inside `staleTime` |
 | A one-shot mock failure (`failureMode=next`-style) was consumed before the scenario's own request | Prefetch (hover/render) can eat it first — disable or drain prefetch for failure-order cases (`defaultPrefetch="none"` on the test Router, per-link `prefetch="none"`, or clear mock counters after render settles) |
 | Test reads intermediate state mid-navigation | Wait for settling — URL stable and no requests in flight (`waitFor` on data/pending flags), never fixed sleeps; a mid-transition read asserts a state the user never sees |

@@ -29,7 +29,7 @@ routes re-run their loaders on every navigation too.
 ```tsx
 // pages/ProductPage.tsx — optimistic rename, the two worlds glued together:
 const RenameButton = ({ productId }: { productId: string }) => {
-  const rename = getRoute('/products/$productId').useAction('rename');
+  const rename = getRoute('/products/$productId').useAction('rename'); // bound to that route id
   const queryClient = useQueryClient();
   const onClick = async (nextTitle: string) => {
     const previous = queryClient.getQueryData(['product', productId]); // 1) snapshot for rollback
@@ -91,7 +91,7 @@ Rules of this variant:
   the parent).
 - **Overrides are screen-local.** Other screens do not flash the optimistic
   value; they converge when their own route is invalidated (automatic only
-  for the action's route — list the others explicitly). Cross-screen
+  for the current location's chain — list the others explicitly). Cross-screen
   optimistic needs a shared cache, which is the external-cache recipe above.
 - The action still runs server-side if the component unmounts mid-flight;
   its automatic invalidation refreshes the cache regardless of the override.
@@ -110,9 +110,10 @@ Rules of this variant:
 - **One in-flight mutation per entity.** Serialise per list item; two concurrent
   renames of the same item must not interleave snapshots.
 - **A route action without an external cache** (plain router-cache routes):
-  after a successful action the affected loader data is invalidated
-  automatically; list other affected routes explicitly — see the invalidation
-  recipe in [navigation and blocking](navigation-blocking-invalidation.md).
+  after a successful action the current location's chain is invalidated
+  automatically (all cached search variants of its pathname); list other
+  affected routes explicitly — see the invalidation recipe in
+  [navigation and blocking](navigation-blocking-invalidation.md).
 
 ## What stops working on `externalCache` routes
 
