@@ -71,6 +71,7 @@ const commitNow = (
       if (url !== env.currentUrl()) env.replace(url, next.location.state);
     } else if (replace) env.replace(url, next.location.state);
     else if (url !== env.currentUrl()) env.push(url, next.location.state);
+    else env.replace(url, next.location.state);
     committedLocationRef.current = next.location;
     dataStore.setState(new Map(next.data));
     setSnapshot(next);

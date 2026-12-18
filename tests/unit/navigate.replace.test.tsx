@@ -50,4 +50,18 @@ describe('navigate replace', () => {
     await navigate('/c');
     expect(window.history.length).toBe(base + 2);
   });
+
+  it('updates history state without adding an entry when navigating to the current URL', async () => {
+    const tree = root([
+      node('/a', '/a'),
+    ]);
+    setRouterConfig(tree);
+    window.history.replaceState({ initial: true }, '', '/a');
+    render(<Router routes={tree} />);
+    const base = window.history.length;
+    await navigate({ toRaw: '/a', state: { modal: 'open' } });
+    expect(window.history.length).toBe(base);
+    expect(window.location.pathname).toBe('/a');
+    expect(window.history.state).toEqual({ modal: 'open' });
+  });
 });
