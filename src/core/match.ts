@@ -216,9 +216,8 @@ export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>(resolve => {
     if (signal?.aborted) { resolve(); return; }
-    let timer: ReturnType<typeof setTimeout>;
     const onAbort = () => { clearTimeout(timer); resolve(); };
-    timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 export const isVerticalScroll = (element: { scrollHeight: number; clientHeight: number } | null) => !!element && element.scrollHeight > element.clientHeight;
