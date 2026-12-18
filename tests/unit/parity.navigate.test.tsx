@@ -322,6 +322,25 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(snapshot().data.get('/test|/test')).toBe('fast data');
   });
 
+  it('settles an aborted minLoaderDuration wait without advancing the timer', async () => {
+    vi.useFakeTimers();
+    const loader = vi.fn().mockResolvedValue('fast data');
+    setRouterConfig(root([
+      node('/slow', '/slow', { loader, minLoaderDuration: 5000 }),
+      node('/next', '/next'),
+    ]));
+    const first = navigate('/slow');
+    await vi.advanceTimersByTimeAsync(0);
+    const settled = vi.fn();
+    void first.then(settled);
+    const second = navigate('/next');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(snapshot().location.pathname).toBe('/next');
+    expect(snapshot().status).toBe('active');
+    await second;
+  });
+
   it('does not apply minLoaderDuration when cache is fresh', async () => {
     const loader = vi.fn().mockResolvedValue('fresh');
     setRouterConfig(root([node('/test', '/test', { loader, staleTime: 10000, minLoaderDuration: 500 })]));

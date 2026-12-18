@@ -213,7 +213,14 @@ export const canonicalPathname = (pathname: string) =>
   pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>
   canonicalPathname(a.pathname) === canonicalPathname(b.pathname) && canonicalSearch(a.search) === canonicalSearch(b.search);
-export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+export const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>(resolve => {
+    if (signal?.aborted) { resolve(); return; }
+    let timer: ReturnType<typeof setTimeout>;
+    const onAbort = () => { clearTimeout(timer); resolve(); };
+    timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 export const isVerticalScroll = (element: { scrollHeight: number; clientHeight: number } | null) => !!element && element.scrollHeight > element.clientHeight;
 export const parseCacheKey = (key: string) => { const separator = key.indexOf('|'); return { id: key.slice(0, separator), url: key.slice(separator + 1) }; };
 export const splitUrl = (url: string) => { const index = url.indexOf('?'); return index === -1 ? { pathname: url, search: '' } : { pathname: url.slice(0, index), search: url.slice(index) }; };

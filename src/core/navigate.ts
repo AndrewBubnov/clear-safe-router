@@ -331,7 +331,7 @@ export const loadLocation = async (
           ) {
             [value] = await Promise.all([
               runLoader(match, location, controller.signal),
-              sleep(minDuration),
+              sleep(minDuration, controller.signal),
             ]);
           } else {
             value = await runLoader(match, location, controller.signal);

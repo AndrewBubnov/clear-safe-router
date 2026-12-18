@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { canonicalSearch, formatSearch, interpolate, isParamSegment, isSameLocation, isVerticalScroll, matchRoutes, matchSegments, matchesPath, sleep, splitLocation } from '../../src/core/match';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
 
@@ -243,5 +243,15 @@ describe('sleep (original utils.test.ts)', () => {
     const start = Date.now();
     await sleep(40);
     expect(Date.now() - start).toBeGreaterThanOrEqual(35);
+  });
+
+  it('resolves early and clears its timer when aborted', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const promise = sleep(5000, controller.signal);
+    controller.abort();
+    await promise;
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });
