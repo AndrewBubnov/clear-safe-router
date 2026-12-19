@@ -66,6 +66,30 @@ describe('invalidate during a pending navigation', () => {
     expect(snapshot().status).toBe('active');
   });
 
+  it('joins the loader flight of a pending navigation to the same target', async () => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const loader = vi.fn(async () => {
+      calls++;
+      await gate;
+      return 'nav data';
+    });
+    setRouterConfig(root([node('/slow', '/slow', { loader, component: () => null })]));
+
+    const navigation = navigate('/slow');
+    await vi.waitFor(() => expect(calls).toBe(1));
+    expect(snapshot().status).toBe('pending');
+    const invalidation = invalidate('/slow');
+    release();
+    await navigation;
+    const result = await invalidation;
+    expect(calls).toBe(1);
+    expect(result[0]).toMatchObject({ path: '/slow', data: 'nav data', error: null });
+    expect(snapshot().data.get('/slow|/slow')).toBe('nav data');
+    expect(snapshot().status).toBe('active');
+  });
+
   it('a chained retry right after a failed revalidation starts a fresh run', async () => {
     let calls = 0;
     let failNext = false;

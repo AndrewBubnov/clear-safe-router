@@ -376,20 +376,30 @@ const revalidateLocations = async (
         } else {
           if (entry?.timer) clearTimeout(entry.timer);
           cache.delete(key);
-          // Original semantics: an in-flight load for this path is awaited, then a fresh
-          // forced refetch runs — the stale result is never returned to the caller.
           const flight = flights.get(key);
-          if (flight && !flight.signal.aborted)
-            await flight.promise.catch(() => {});
-          const started = runLoader(
-            match,
-            location,
-            new AbortController().signal,
-            true,
-            "invalidate",
-          );
-          retainInvalidationRun(key, started);
-          value = await started;
+          if (
+            flight &&
+            !flight.signal.aborted &&
+            flight.reason === "navigation"
+          ) {
+            value = await flight.promise;
+          } else {
+            // Prefetch and background flights keep the original semantics: the
+            // stale result is awaited, then a fresh forced refetch runs. A
+            // pending navigation is already loading this target for the user,
+            // so invalidation joins that single flight instead.
+            if (flight && !flight.signal.aborted)
+              await flight.promise.catch(() => {});
+            const started = runLoader(
+              match,
+              location,
+              new AbortController().signal,
+              true,
+              "invalidate",
+            );
+            retainInvalidationRun(key, started);
+            value = await started;
+          }
         }
         // A superseded run means a newer load owns this key (a navigation
         // aborting this invalidate's in-flight flight): publishing its
