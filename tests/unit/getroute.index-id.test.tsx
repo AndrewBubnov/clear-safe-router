@@ -40,6 +40,21 @@ describe('getRoute accepts the bare spelling of a trailing-slash index id (B5)',
     expect((TasksApi('/tasks') as unknown as { id: string }).id).toBe('/tasks/');
   });
 
+  it('keeps an exact layout id distinct from the index bare spelling', async () => {
+    const TasksApi = getRoute as unknown as (id: string) => { id: string; useLoaderData(): unknown };
+    const tree = node('__root__', '/', { component: () => <Outlet /> }, [
+      node('/tasks', '/tasks', { component: () => <Outlet /> }, [
+        node('/tasks/', '/tasks/', { loader: async () => 'index-data', component: () => <p>Tasks index</p> }),
+      ]),
+    ]);
+    setRouterConfig(tree);
+    window.history.replaceState(null, '', '/tasks/');
+    render(<Router routes={tree} />);
+    await screen.findByText('Tasks index');
+    expect(TasksApi('/tasks').id).toBe('/tasks');
+    expect(TasksApi('/tasks/').id).toBe('/tasks/');
+  });
+
   it('setSearch on a bare index id updates the URL (canonical id resolution)', async () => {
     const TasksApi = getRoute as unknown as (id: string) => { setSearch(input: Record<string, unknown>): void };
     const tree = node('__root__', '/', { component: () => <Outlet /> }, [

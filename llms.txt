@@ -125,7 +125,15 @@ head, this copy describes the version you installed.
   has the same pathname-wide search-variant effect.
 - Route-object actions (`Route.useAction`, `getRoute(id).useAction`, and their
   `useActionState` variants) resolve that route id in the active chain; global
-  action hooks resolve the current leaf.
+  action hooks resolve the current leaf. Identical submissions in flight share
+  one call (same route id, starting location, action name and canonical input).
+- A navigation adopts an in-flight prefetch for the same target, and
+  invalidation joins a pending navigation flight; aborting the prefetch attempt
+  after adoption does not cancel navigation.
+- `startViewTransition` commits after a 1-second fallback if the env's update
+  callback never fires; late callbacks are ignored.
+- Route ids are exact: use `getRoute('/tasks/')` for an index route under a
+  `/tasks` layout; the bare spelling only resolves when no exact route exists.
 - `scrollRestoration` is read from the deepest matched route declaring it
   (explicit `false` mutes a parent), so a layout option covers sibling child
   navigations too.

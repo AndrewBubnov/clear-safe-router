@@ -105,19 +105,22 @@ The whole surface, one line each — details live in the references (load by
 - **Actions** — route-owned mutations via `actions` + `useSubmitAction` (forms)
   or `useRouteActionState` (programmatic, stateful); global hooks resolve the
   current leaf, while `Route.*`/`getRoute(id).*` are bound to that route id in
-  the active chain. Invalidation is automatic for the CURRENT location's chain
+  the active chain. Identical submissions in flight share one call (same route
+  id, starting location, action name and canonical input). Invalidation is
+  automatic for the CURRENT location's chain
   only (all cached search variants of its pathname); related routes are manual
   (`invalidate(...)`).
 - **Prefetch** — `defaultPrefetch: 'hover' | 'render' | 'viewport' | 'none'`, per-link
   override, device-aware `'auto'` (viewport on touch, hover on desktop),
-  concurrency 4/2, never supersedes a running flight. Programmatic warmup for
+  concurrency 4/2, never supersedes a running flight; a navigation adopts an
+  in-flight prefetch for the same target. Programmatic warmup for
   non-`<Link>` triggers (table rows, idle warmup): `usePrefetch()` /
   `routerRuntime.prefetch` — same machinery as `<Link prefetch>`.
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
   behavior configurable; the deepest matched route declaring it wins, so a
   layout option covers its children including sibling-to-sibling navigations.
 - **View transitions** — `isAnimated` / `animationDuration` wrap navigations in
-  `startViewTransition`.
+  `startViewTransition`; a missing update callback falls back after 1s.
 
 ## Essential constraints
 
@@ -194,7 +197,7 @@ router-comparison build:
 | A one-shot mock failure (`failureMode=next`-style) was consumed before the scenario's own request | Prefetch (hover/render) can eat it first — disable or drain prefetch for failure-order cases (`defaultPrefetch="none"` on the test Router, per-link `prefetch="none"`, or clear mock counters after render settles) |
 | Test reads intermediate state mid-navigation | Wait for settling — URL stable and no requests in flight (`waitFor` on data/pending flags), never fixed sleeps; a mid-transition read asserts a state the user never sees |
 | Garbage query values (`?status=garbage`) reached the data | Parse and normalize in the schema/parse step; never trust the raw string beyond the parse |
-| `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section. Typed calls must use the literal id (`getRoute('/tasks/')`); at runtime both spellings resolve (canonicalized like `invalidate()` targets) |
+| `getRoute('/tasks')` misses the index route's actions/data | Index route ids carry a trailing slash (`/tasks/`) — a distinct id from the section. Route ids are exact: use `getRoute('/tasks/')` to address the index even when a `/tasks` layout exists; the bare spelling resolves `/tasks/` only when no exact `/tasks` route exists |
 | Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |
 | "Late" answers overwrite fresh ones on fast navigation | Pass the loader's `signal` into `fetch` and abort on it |
 | Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |

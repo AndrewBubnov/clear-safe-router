@@ -22,13 +22,32 @@ All notable changes to `clear-safe-router` are documented here.
   resolve that route's match in the active chain. A parent layout's
   action stays callable from a child, while global hooks keep resolving
   the current leaf.
+- **Navigation adopts an in-flight prefetch.** A navigation to a target with
+  a running prefetch now shares that loader flight instead of aborting it and
+  starting a competing run, so hover-then-click performs one request. The
+  adopted flight is shielded from the prefetch attempt's abort signal and
+  commits with navigation cache semantics (`staleTime` and fresh reason)
+  rather than the prefetch grace window. A newer navigation still supersedes
+  the adopted flight normally.
+- **Invalidation joins a pending navigation flight.** `invalidate()` targeting
+  a location whose navigation loader is still in flight awaits that same
+  flight instead of starting a second run; prefetch and background flights
+  keep the previous await-then-forced-refetch behavior.
+- **Duplicate action submissions share one in-flight run.** While an action
+  call and its automatic invalidation are still pending, another call for the
+  same route id, starting location, action name and canonically equal input
+  joins it instead of running the side effect twice. Different payloads, calls
+  after settlement, and non-canonicalizable inputs (functions, symbols,
+  cycles, non-plain objects) run independently.
 - **Animated view transitions await and guard their commit callback.**
   Navigation now waits for `startViewTransition`'s update callback
   before publishing the final snapshot, URL, and `afterLoad`; stale
   callbacks from superseded transitions are ignored. Loaderless routes
   also no longer publish an intermediate `active` snapshot while a real
   transition animates, and remain synchronous when no transition defers
-  the commit.
+  the commit. If `startViewTransition`'s update callback never fires,
+  navigation commits after a 1-second fallback timeout; late or repeated
+  callbacks are ignored.
 - **Failed popstate navigations record the popped location as
   `prevLocation`.** A `popstate` that fails during load now updates the
   committed location used by the next navigation and scroll capture, so
@@ -79,8 +98,11 @@ All notable changes to `clear-safe-router` are documented here.
 - README, `llms.txt`, and the shipped skill were updated with the core
   public surface, `clear-safe-router/core` route-map augmentation,
   hash-fragment stripping, guard/schema reruns on invalidation,
-  pathname-wide search invalidation, route-bound action hooks, and
-  effective scroll restoration.
+  pathname-wide search invalidation, route-bound action hooks, effective
+  scroll restoration, prefetch/navigation flight sharing, action submit
+  deduplication, view-transition fallback behavior, and the exact-id
+  precedence for bare index route lookups (`getRoute('/tasks/')` addresses
+  the index when a `/tasks` layout exists).
 
 ## 3.5.1
 

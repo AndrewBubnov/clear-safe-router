@@ -68,7 +68,10 @@ match all cached search variants of matching paths too. The target is
 canonicalized (trailing slashes, duplicate segments). Invalidations issued in
 the same turn (chained awaits, several calls in one handler, a parent and its
 child listed together) share one loader run per cache key — beyond the loads
-the route's own navigation performs. Use for post-mutation refreshes. The split
+the route's own navigation performs. If a navigation to the target is already
+in flight, invalidation joins that navigation flight instead of starting a
+second loader run; in-flight prefetch/background flights are still awaited
+before the forced refetch. Use for post-mutation refreshes. The split
 to remember: the current location's chain is invalidated automatically after an
 action — related routes are manual. `submitRouteAction` invalidates the current
 pathname + search with `force: true` (so all cached search variants of that
@@ -141,7 +144,9 @@ SPA navigation is skipped for non-`_self` targets and downloads, as with a
 plain anchor.
 Concurrency: 4 desktop / 2 touch. A prefetch is never a superseder: it rides an
 already running flight for the same key and never aborts it — safe to hover
-aggressively.
+aggressively. A navigation to a target with an in-flight prefetch adopts that
+flight and waits for the same loader run; aborting the prefetch attempt after
+adoption no longer cancels the navigation.
 Programmatic warmup (non-`<Link>` triggers: table rows, cards, dropdown items,
 idle warmup of the likely next screen): `const prefetch = usePrefetch()` —
 `prefetch({ to, params })` on a custom hover or inside a `requestIdleCallback`;
@@ -175,9 +180,13 @@ variant of the current pathname refreshes) so the UI reflects the mutation
 without manual refreshes. `useSubmitAction` state mirrors the **latest**
 attempt only — a slow earlier submit finishing late does not overwrite a
 faster later one's data/error or pending flag (each caller still receives its
-own outcome). `onSuccess`/`onError` run after the action has settled, outside
-its error handling: exceptions they throw are logged, never misreported as
-action errors.
+own outcome). While a call (including its automatic invalidation) is still in
+flight, submitting the same route id, starting location, action name and
+canonical input shares that call; different input or a call after settlement
+runs again. Inputs that cannot be safely canonicalized (functions, symbols,
+cycles, non-plain objects) are never deduplicated. `onSuccess`/`onError` run
+after the action has settled, outside its error handling: exceptions they
+throw are logged, never misreported as action errors.
 
 The global hooks (`useAction`, `useRouteActionState`, `useSubmitAction`) are
 name-agnostic and resolve the current **leaf** route. Route-object methods
@@ -208,7 +217,9 @@ browser history so Back restores the scroll position of the previous entry; the
 
 `isAnimated` / `animationDuration` on `<Router>` wrap navigations in a
 `document.startViewTransition` when the env provides one, with a CSS-variable
-transition duration set per navigation.
+transition duration set per navigation. If the update callback never fires,
+navigation commits after a 1-second fallback timeout; a late or repeated
+callback is ignored.
 
 ## Guardrails
 

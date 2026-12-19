@@ -445,6 +445,13 @@ const current = productRoute.read(); // { params, search, data, status, error, l
 current?.params.productId;           // typed — or `undefined` when the route is not in the active chain
 ```
 
+Route ids are exact. A folder index route carries a trailing slash
+(`/products/`) and is distinct from its section layout (`/products`).
+`getRoute` accepts the bare index spelling only when no route has that exact
+id, so an index under a layout must be addressed by its canonical id
+(`getRoute('/products/')`); otherwise `/products` resolves the layout.
+`read()` and `useRouteData` use the same resolution.
+
 ### Imperative runtime (`routerRuntime`)
 
 For non-React code — workers, analytics, legacy callbacks, CLI glue — the
@@ -568,7 +575,7 @@ Active matching: `'/'` matches only exactly `'/'`; any other target is active on
 | `'viewport'` | Prefetches when the link enters the viewport (IntersectionObserver, 250ms dwell) |
 | `'none'` | No prefetching |
 
-> A prefetched entry stays fresh for 30 seconds: the first navigation within that window reuses it without running the loader. After that, the route's normal `staleTime` applies. Prefetch never shortens a longer route `staleTime`. Prefetches are queued with bounded concurrency (4 parallel, 2 on mobile) and also preload the target route's lazy chunk. Prefetching runs the target's `beforeLoad` guard chain first — if a guard would redirect or fail, nothing is prefetched, so protected data never lands in the cache. The check never touches the global context store: a guard's `setContext` (e.g. preparing a token for the loader) flows into the prefetch loaders through a local context instead.
+> A prefetched entry stays fresh for 30 seconds: the first navigation within that window reuses it without running the loader. After that, the route's normal `staleTime` applies. Prefetch never shortens a longer route `staleTime`. A navigation to a target with an in-flight prefetch adopts that flight instead of starting a second loader run, and later aborting the prefetch attempt does not cancel the navigation. Prefetches are queued with bounded concurrency (4 parallel, 2 on mobile) and also preload the target route's lazy chunk. Prefetching runs the target's `beforeLoad` guard chain first — if a guard would redirect or fail, nothing is prefetched, so protected data never lands in the cache. The check never touches the global context store: a guard's `setContext` (e.g. preparing a token for the loader) flows into the prefetch loaders through a local context instead.
 
 #### Styling link states with CSS
 
@@ -950,6 +957,13 @@ const { run, isPending, data, error } = getRoute('/notes').useActionState('add')
 await run({ text: 'Hello' }); // payload and data typed from the actions declaration
 ```
 
+While an action call is in flight (including its automatic invalidation), a
+second call for the same route id, starting location, action name and
+structurally equal input shares that call instead of running twice. A
+different input, a later call after settlement, or an input that cannot be
+canonicalized safely (functions, symbols, cycles, non-plain objects) runs
+independently.
+
 ## Error Handling
 
 - **Loader / `beforeLoad` errors** → the route's `errorFallback` (or the router's `errorFallback`). With neither configured, the router renders a minimal built-in fallback — `<p role="alert">{error.message}</p>` — so a failed loader is always visible, never a silent empty page. The built-in fallback is deliberately text-only: it carries no retry button (and no translatable copy), so apps that want a retry affordance set an `errorFallback` of their own. The error object is also available via typed status APIs.
@@ -1016,7 +1030,7 @@ const Chart = () => {
 <Router routes={routeTree} isAnimated animationDuration={220} />
 ```
 
-Uses the native View Transitions API; all loaders complete before the transition starts. Older browsers gracefully fall back to regular navigation (Chrome/Edge 111+, Safari 18+, Firefox 144+).
+Uses the native View Transitions API; all loaders complete before the transition starts. Older browsers gracefully fall back to regular navigation (Chrome/Edge 111+, Safari 18+, Firefox 144+). If `startViewTransition`'s update callback never fires, navigation commits after a 1-second fallback timeout; a late callback is ignored.
 
 ## Scroll Restoration
 
@@ -1154,7 +1168,7 @@ Returns `{ path, data, error }[]` — one entry per revalidated route. A success
 
 Each target revalidates the **whole matched chain** at its location — parent layout loaders first, then the leaf — since a layout loader has its own cache key and its data is part of the page. The chain is matched at the target's own URL: descendants of the target (the detail routes below an invalidated section) are separate cache locations and are not included unless `{ withChildren: true }` widens the target to every cached descendant URL. A route action revalidates the same way: `submitRouteAction` invalidates the current location with `force: true`, which refreshes every cached search variant of the current pathname as well.
 
-Invalidations issued in the same turn share one loader run per cache key. Chained `await invalidate()` calls, several `invalidate()` calls in one handler, or listing a parent and its child together each produce a single refetch: later calls ride the first run's fresh result instead of deleting it and fetching again. (Request counters that also count the route's own navigation loads will show one run per navigation plus one per invalidated key.) A call in a later turn (a new user action, focus/online revalidation) refetches normally.
+Invalidations issued in the same turn share one loader run per cache key. Chained `await invalidate()` calls, several `invalidate()` calls in one handler, or listing a parent and its child together each produce a single refetch: later calls ride the first run's fresh result instead of deleting it and fetching again. An invalidation that targets a location with a pending navigation flight joins that flight instead of starting a competing fetch; in-flight prefetch and background flights are still awaited before the forced refetch. (Request counters that also count the route's own navigation loads will show one run per navigation plus one per invalidated key.) A call in a later turn (a new user action, focus/online revalidation) refetches normally.
 
 ### `usePrefetch()`
 
@@ -1173,7 +1187,7 @@ useEffect(() => {
 }, []);
 ```
 
-The target is a raw path string or a typed `{ to, params }`; pass an `AbortSignal` to cancel (`prefetch('/reports/q4', signal)`). Invalid targets resolve quietly — a prefetch is a best-effort optimization, not a navigation. The hook is a thin stable delegate to `routerRuntime.prefetch`, so the returned function never changes identity between renders.
+The target is a raw path string or a typed `{ to, params }`; pass an `AbortSignal` to cancel (`prefetch('/reports/q4', signal)`). Invalid targets resolve quietly — a prefetch is a best-effort optimization, not a navigation. The hook is a thin stable delegate to `routerRuntime.prefetch`, so the returned function never changes identity between renders. A navigation to the same target adopts an in-flight prefetch, so hover-then-click performs one loader run.
 
 ### Dev warnings
 
