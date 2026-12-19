@@ -279,12 +279,38 @@ describe('revalidateCache parity (original revalidateCache.test.ts)', () => {
     expect(loader).toHaveBeenCalledTimes(2);
   });
 
-  it('navigation cancels an in-flight prefetch for the same path', async () => {
-    const loader = vi.fn()
-      .mockImplementationOnce((args: { signal: AbortSignal }) => new Promise<string>((_resolve, reject) => {
-        args.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-      }))
-      .mockResolvedValueOnce('navigation data');
+  it('navigation adopts an in-flight prefetch for the same path', async () => {
+    let resolveLoader!: (value: string) => void;
+    const loader = vi.fn(() => new Promise<string>(resolve => { resolveLoader = resolve; }));
+    const tree = node('__root__', '/', {}, [
+      node('/', '/', {}),
+      node('/test', '/test', { loader, staleTime: 4000 }),
+    ]);
+    setRouterConfig(tree);
+    window.history.replaceState(null, '', '/');
+    await navigate('/');
+    const prefetching = prefetch('/test');
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+    const navigation = navigate('/test');
+    expect(loader).toHaveBeenCalledTimes(1);
+    resolveLoader('shared data');
+    await navigation;
+    await prefetching;
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(cache.get(cacheKey())?.value).toBe('shared data');
+    // The adopted entry is navigation data, not prefetch-grace data.
+    expect(cache.get(cacheKey())?.reason).toBe('navigation');
+    expect(cache.get(cacheKey())?.staleTime).toBe(4000);
+  });
+
+  it('aborting a prefetch attempt after navigation adopts it keeps the flight alive', async () => {
+    let resolveLoader!: (value: string) => void;
+    let loaderSignal!: AbortSignal;
+    const loader = vi.fn((args: { signal: AbortSignal }) => new Promise<string>((resolve, reject) => {
+      loaderSignal = args.signal;
+      args.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      resolveLoader = resolve;
+    }));
     const tree = node('__root__', '/', {}, [
       node('/', '/', {}),
       node('/test', '/test', { loader }),
@@ -292,12 +318,20 @@ describe('revalidateCache parity (original revalidateCache.test.ts)', () => {
     setRouterConfig(tree);
     window.history.replaceState(null, '', '/');
     await navigate('/');
-    const prefetching = prefetch('/test');
+    const attempt = new AbortController();
+    const prefetching = prefetch('/test', attempt.signal);
     await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
-    await navigate('/test');
+    const navigation = navigate('/test');
+    await Promise.resolve();
+    expect(flights.get(cacheKey())?.reason).toBe('navigation');
+    expect(loader).toHaveBeenCalledTimes(1);
+    attempt.abort();
+    expect(loaderSignal.aborted).toBe(false);
+    resolveLoader('shared data');
+    await navigation;
     await prefetching;
-    expect(loader).toHaveBeenCalledTimes(2);
-    expect(cache.get(cacheKey())?.value).toBe('navigation data');
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(cache.get(cacheKey())?.value).toBe('shared data');
   });
 
   it('deduplicates concurrent navigations with different signals', async () => {
@@ -313,12 +347,12 @@ describe('revalidateCache parity (original revalidateCache.test.ts)', () => {
     expect(loader).toHaveBeenCalledOnce();
   });
 
-  it('does not let a cancelled prefetch overwrite newer navigation data', async () => {
-    let resolvePrefetch!: (value: string) => void;
-    let resolveNavigation!: (value: string) => void;
+  it('a newer navigation supersedes an adopted prefetch flight cleanly', async () => {
+    let resolveFirst!: (value: string) => void;
+    let resolveSecond!: (value: string) => void;
     const loader = vi.fn()
-      .mockImplementationOnce(() => new Promise<string>(resolve => { resolvePrefetch = resolve; }))
-      .mockImplementationOnce(() => new Promise<string>(resolve => { resolveNavigation = resolve; }));
+      .mockImplementationOnce(() => new Promise<string>(resolve => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise<string>(resolve => { resolveSecond = resolve; }));
     const tree = node('__root__', '/', {}, [
       node('/', '/', {}),
       node('/test', '/test', { loader }),
@@ -328,38 +362,19 @@ describe('revalidateCache parity (original revalidateCache.test.ts)', () => {
     await navigate('/');
     const prefetching = prefetch('/test');
     await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
-    const navigation = navigate('/test');
-    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
-    resolveNavigation('new data');
-    await navigation;
-    resolvePrefetch('old data');
+    const first = navigate('/test');
+    await Promise.resolve();
+    expect(flights.get(cacheKey())?.reason).toBe('navigation');
+    expect(loader).toHaveBeenCalledTimes(1);
+    const second = navigate('/test');
+    await Promise.resolve();
+    expect(loader).toHaveBeenCalledTimes(2);
+    resolveSecond('new data');
+    await second;
+    resolveFirst('old data');
+    await first;
     await prefetching;
     expect(cache.get(cacheKey())?.value).toBe('new data');
-  });
-
-  it('aborted prefetch cleanup does not remove the navigation entry', async () => {
-    let resolveNav!: (value: string) => void;
-    const loader = vi.fn()
-      .mockImplementationOnce((args: { signal: AbortSignal }) => new Promise<string>((_resolve, reject) => {
-        args.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-      }))
-      .mockImplementationOnce(() => new Promise<string>(resolve => { resolveNav = resolve; }));
-    const tree = node('__root__', '/', {}, [
-      node('/', '/', {}),
-      node('/test', '/test', { loader }),
-    ]);
-    setRouterConfig(tree);
-    window.history.replaceState(null, '', '/');
-    await navigate('/');
-    const prefetching = prefetch('/test');
-    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
-    const navigation = navigate('/test');
-    await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
-    await prefetching;
-    expect(flights.has(cacheKey())).toBe(true);
-    resolveNav('nav data');
-    await navigation;
-    expect(cache.get(cacheKey())?.value).toBe('nav data');
     expect(flights.has(cacheKey())).toBe(false);
   });
 });

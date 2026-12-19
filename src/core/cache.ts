@@ -135,6 +135,10 @@ export const runLoader = (
       signal === activeControllerRef.current?.signal &&
       existing.signal !== signal
     ) {
+      if (existing.reason === "prefetch") {
+        existing.adopt(signal, "navigation");
+        return existing.promise;
+      }
       existing.controller.abort();
       flights.delete(key);
     } else return existing.promise;
@@ -160,6 +164,22 @@ export const runLoader = (
     return Promise.resolve(cached!.value);
   }
   const token = {};
+  const controller = new AbortController();
+  const onAbort = () => flight.controller.abort();
+  const flight: Flight = {
+    controller,
+    signal,
+    token,
+    promise: Promise.resolve(),
+    reason,
+    adopt: (nextSignal, nextReason) => {
+      flight.signal.removeEventListener("abort", onAbort);
+      flight.signal = nextSignal;
+      flight.reason = nextReason;
+      if (nextSignal.aborted) flight.controller.abort();
+      else nextSignal.addEventListener("abort", onAbort, { once: true });
+    },
+  };
   let attempts = 0;
   const work = async (requestSignal: AbortSignal): Promise<unknown> => {
     attempts++;
@@ -186,12 +206,12 @@ export const runLoader = (
         updatedAt: Date.now(),
         staleTime: externalCache
           ? 0
-          : reason === "prefetch"
+          : flight.reason === "prefetch"
             ? Math.max(staleTime, PRELOAD_STALE_TIME)
             : staleTime,
-        reason,
+        reason: flight.reason,
         prefetchedUntil:
-          !externalCache && reason === "prefetch"
+          !externalCache && flight.reason === "prefetch"
             ? Date.now() + Math.max(0, PRELOAD_STALE_TIME - staleTime)
             : undefined,
         gcTime: match.route.options.gcTime,
@@ -217,27 +237,20 @@ export const runLoader = (
       throw error;
     }
   };
-  const flight: Flight = {
-    controller: new AbortController(),
-    signal,
-    token,
-    promise: Promise.resolve(),
-  };
-  const onAbort = () => flight.controller.abort();
-  signal.addEventListener("abort", onAbort, { once: true });
   const onFlightAbort = () => {
     if (flights.get(key)?.token === token) flights.delete(key);
   };
-  flight.controller.signal.addEventListener("abort", onFlightAbort, {
+  flight.signal.addEventListener("abort", onAbort, { once: true });
+  controller.signal.addEventListener("abort", onFlightAbort, {
     once: true,
   });
   flights.set(key, flight);
   // Assign the real promise BEFORE emitting: emit notifies subscribers while
   // the flight is registered, and anything reading flights.get(key).promise
   // (invalidate awaiting it, deduped loads) must never see the placeholder.
-  flight.promise = work(flight.controller.signal).finally(() => {
-    signal.removeEventListener("abort", onAbort);
-    flight.controller.signal.removeEventListener("abort", onFlightAbort);
+  flight.promise = work(controller.signal).finally(() => {
+    flight.signal.removeEventListener("abort", onAbort);
+    controller.signal.removeEventListener("abort", onFlightAbort);
     // Only a flight that is still the owner cleans up and notifies: a flight
     // superseded by a navigation was already replaced (the new flight emits),
     // and an aborted one changed nothing — waking subscribers here would be a

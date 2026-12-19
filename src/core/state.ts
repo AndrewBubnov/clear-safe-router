@@ -28,6 +28,8 @@ export type Flight = {
   signal: AbortSignal;
   token: object;
   promise: Promise<unknown>;
+  reason: CacheReason;
+  adopt(signal: AbortSignal, reason: CacheReason): void;
 };
 
 // ——— immutable-per-navigation refs ———

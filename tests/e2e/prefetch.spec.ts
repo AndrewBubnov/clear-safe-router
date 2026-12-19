@@ -5,8 +5,8 @@ test('hover prefetches loader data for instant navigation', async ({ page }) => 
 	await page.goto('/playground');
 	await nav(page).getByRole('link', { name: 'Prefetch' }).hover();
 
-	// Wait for the prefetch to *finish* — clicking mid-prefetch aborts it by design
-	// and refetches for the navigation instead.
+	// Wait for the prefetch to *finish* — clicking mid-prefetch shares the
+	// in-flight request with the navigation instead of refetching.
 	await expect.poll(() => loaderDone(page, 'slow'), { timeout: 5000 }).toBe(1);
 
 	await nav(page).getByRole('link', { name: 'Prefetch' }).click();
