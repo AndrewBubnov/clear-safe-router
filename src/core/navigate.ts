@@ -36,6 +36,10 @@ import { getRouterEnv } from "./env";
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 const unmatchedRouteWarnings = new Set<string>();
 const REDIRECT_LIMIT = 10;
+/** A view-transition host is supposed to invoke its update callback on the
+ * next rendering opportunity. If a broken env never calls it, commit directly
+ * after this grace period instead of stranding navigation. */
+const VIEW_TRANSITION_FALLBACK_MS = 1_000;
 export { REDIRECT_LIMIT };
 
 /** Thrown by the guard's `redirect()` to abort the rest of the hook body —
@@ -85,18 +89,24 @@ const commitNow = (
       const settle = () => {
         if (settled) return;
         settled = true;
+        clearTimeout(fallbackTimer);
         guard?.signal.removeEventListener("abort", settle);
         resolve();
       };
+      const transitionWrite = () => {
+        if (settled) return;
+        write();
+        settle();
+      };
+      const fallbackTimer = setTimeout(
+        transitionWrite,
+        VIEW_TRANSITION_FALLBACK_MS,
+      );
       if (guard?.signal.aborted) {
         settle();
         return;
       }
       guard?.signal.addEventListener("abort", settle, { once: true });
-      const transitionWrite = () => {
-        write();
-        settle();
-      };
       try {
         env.startViewTransition!(
           transitionWrite,

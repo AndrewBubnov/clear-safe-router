@@ -443,6 +443,45 @@ describe('navigate parity (original navigate.test.ts)', () => {
     expect(afterLoad).toHaveBeenCalledTimes(1);
   });
 
+  it('commits directly after the fallback timeout when the transition callback never arrives', async () => {
+    vi.useFakeTimers();
+    const afterLoad = vi.fn();
+    setRouterConfig(root([
+      node('/a', '/a'),
+      node('/b', '/b', { afterLoad }),
+    ]));
+    await navigate('/a');
+    let lateCallback: (() => void) | undefined;
+    setStartViewTransition(((callback: () => void) => {
+      lateCallback = callback;
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
+    }) as unknown as Document['startViewTransition']);
+    configureRouter({ isAnimated: true, animationDuration: 200 });
+
+    let resolved = false;
+    const navigation = navigate('/b').then(() => { resolved = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lateCallback).toBeTypeOf('function');
+    expect(resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(resolved).toBe(false);
+    expect(snapshot().location.pathname).toBe('/a');
+    expect(window.location.pathname).toBe('/a');
+    expect(afterLoad).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await navigation;
+    expect(resolved).toBe(true);
+    expect(snapshot().location.pathname).toBe('/b');
+    expect(window.location.pathname).toBe('/b');
+    expect(afterLoad).toHaveBeenCalledTimes(1);
+
+    lateCallback!();
+    expect(snapshot().location.pathname).toBe('/b');
+    expect(window.location.pathname).toBe('/b');
+    expect(afterLoad).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a stale animated commit after a newer navigation starts', async () => {
     setRouterConfig(root([
       node('/a', '/a'),
