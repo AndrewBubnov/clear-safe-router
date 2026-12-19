@@ -180,6 +180,7 @@ export const navigate = async (
  * entry is released one macrotask after the run settles, so a later turn
  * (focus/online revalidation, a real user action) still refetches. */
 const invalidationRuns = new Map<string, Promise<unknown>>();
+const actionRuns = new Map<string, Promise<unknown>>();
 const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
   invalidationRuns.set(key, run);
   // Both handlers provided, so the ignored derived promise never reports an
@@ -723,6 +724,7 @@ export const resetRouterState = () => {
   activeControllerRef.current?.abort();
   clearCacheAndFlights();
   invalidationRuns.clear();
+  actionRuns.clear();
   loaderErrors.clear();
   beforeLoadErrors.clear();
   routeErrors.clear();
@@ -865,6 +867,56 @@ export const updateRouteSearch = (
   if (isSameLocation({ ...snapshot().location, search: formatted }, snapshot().location)) return;
   void loadLocation({ ...snapshot().location, search: formatted });
 };
+/** Stable, type-tagged input serialization for in-flight action dedupe.
+ * Returns undefined for values that cannot be compared safely (functions,
+ * symbols, cycles, non-plain objects), so those submissions always run
+ * independently instead of risking a false match. */
+const actionInputKey = (value: unknown): string | undefined => {
+  const seen = new Set<object>();
+  const encode = (current: unknown): string => {
+    if (current === null) return "null";
+    switch (typeof current) {
+      case "string":
+        return `s:${JSON.stringify(current)}`;
+      case "number":
+        return `n:${Object.is(current, -0) ? "-0" : String(current)}`;
+      case "boolean":
+        return `b:${String(current)}`;
+      case "undefined":
+        return "u";
+      case "bigint":
+        return `i:${String(current)}`;
+      case "object": {
+        const object = current as object;
+        if (seen.has(object)) throw new Error("cyclic");
+        seen.add(object);
+        try {
+          if (Array.isArray(object)) return `a:[${object.map(encode).join(",")}]`;
+          if (object instanceof Date) return `d:${object.getTime()}`;
+          const proto = Object.getPrototypeOf(object);
+          if (proto !== Object.prototype && proto !== null)
+            throw new Error("unsupported");
+          const entries = Object.keys(object as Record<string, unknown>)
+            .sort()
+            .map(
+              (key) =>
+                `${JSON.stringify(key)}:${encode((object as Record<string, unknown>)[key])}`,
+            );
+          return `o:{${entries.join(",")}}`;
+        } finally {
+          seen.delete(object);
+        }
+      }
+      default:
+        throw new Error("unsupported");
+    }
+  };
+  try {
+    return encode(value);
+  } catch {
+    return undefined;
+  }
+};
 export const submitRouteAction = async (
   name: string,
   input: Record<string, unknown>,
@@ -901,9 +953,28 @@ export const submitRouteAction = async (
       `Action "${name}" is not defined for route ${match.route.id}`,
     );
   const start = snapshot().location;
+  const inputKey = actionInputKey(input);
+  const runKey =
+    inputKey === undefined
+      ? undefined
+      : `${match.route.id}|${start.pathname}${start.search}|${name}|${inputKey}`;
+  const pending = runKey ? actionRuns.get(runKey) : undefined;
+  if (pending) return pending;
   // The declared payload type is contravariant (`never`, see RouteLogicOptions
   // actions) so runtime input is passed untyped here.
-  const result = await (action as (data: Record<string, unknown>) => unknown)(input);
-  await invalidate(`${start.pathname}${start.search}`, { force: true });
-  return result;
+  const run = (async () => {
+    const result = await (action as (data: Record<string, unknown>) => unknown)(
+      input,
+    );
+    await invalidate(`${start.pathname}${start.search}`, { force: true });
+    return result;
+  })();
+  if (runKey) {
+    actionRuns.set(runKey, run);
+    const release = () => {
+      if (actionRuns.get(runKey) === run) actionRuns.delete(runKey);
+    };
+    run.then(release, release);
+  }
+  return run;
 };

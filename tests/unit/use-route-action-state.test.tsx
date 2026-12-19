@@ -142,6 +142,78 @@ describe('useRouteActionState', () => {
   });
 });
 
+describe('route action submission dedupe', () => {
+  it('shares one in-flight action and invalidation for identical input', async () => {
+    let actionCalls = 0;
+    let loaderCalls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const Caller = () => {
+      const { run, data, isPending } = useRouteActionState('save');
+      return (
+        <button
+          onClick={() => {
+            void run({ id: 'x', nested: { b: 2, a: 1 } });
+            void run({ id: 'x', nested: { a: 1, b: 2 } });
+          }}
+        >
+          pending:{String(isPending)}|data:{data ? String(data) : 'none'}
+        </button>
+      );
+    };
+    const tree = root([
+      node('/items', '/items', {
+        loader: async () => ++loaderCalls,
+        actions: () => ({
+          save: async () => {
+            actionCalls++;
+            await gate;
+            return 'saved';
+          },
+        }),
+        component: () => <><p>loads:{loaderCalls}</p><Caller /></>,
+      }),
+    ]);
+    renderAt('/items', tree);
+    await screen.findByText('loads:1');
+
+    await act(async () => { screen.getByRole('button').click(); });
+    expect(actionCalls).toBe(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.getByRole('button').textContent).toContain('data:saved'));
+    await waitFor(() => expect(screen.getByText(/loads:/).textContent).toContain('loads:2'));
+    expect(actionCalls).toBe(1);
+    expect(loaderCalls).toBe(2);
+  });
+
+  it('allows the same input again after the previous submission settles', async () => {
+    let actionCalls = 0;
+    const Caller = () => {
+      const { run, data } = useRouteActionState('save');
+      return (
+        <button onClick={() => { void run({ id: 'x' }); }}>
+          data:{data ? String(data) : 'none'}
+        </button>
+      );
+    };
+    const tree = root([
+      node('/items', '/items', {
+        actions: () => ({
+          save: async () => ++actionCalls,
+        }),
+        component: () => <Caller />,
+      }),
+    ]);
+    renderAt('/items', tree);
+
+    await act(async () => { screen.getByRole('button').click(); });
+    await waitFor(() => expect(screen.getByRole('button').textContent).toContain('data:1'));
+    await act(async () => { screen.getByRole('button').click(); });
+    await waitFor(() => expect(screen.getByRole('button').textContent).toContain('data:2'));
+    expect(actionCalls).toBe(2);
+  });
+});
+
 describe('useSubmitAction callback and race handling', () => {
   it('a throwing onSuccess does not turn a successful action into an error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
