@@ -231,4 +231,9 @@ the GitHub repository the same types live at `src/index.tsx`,
 `src/core/types.ts` and `src/types.ts`. The repository's playground
 (`playground/routes/` + `playground/pages/`) shows every feature wired
 end-to-end against a fake in-browser server; the data-table demo is the
-reference for URL-owned query state.
+reference for URL-owned query state. For a complete application using the
+patterns together (instead of feature-at-a-time demos),
+[clear-safe-router-example](https://github.com/AndrewBubnov/clear-safe-router-example)
+is a small CRM app — file routes, typed search, guards, actions, blocker,
+prefetch, scroll, and the TanStack Query external-cache recipe — with a
+README pattern map and a pattern test suite.
