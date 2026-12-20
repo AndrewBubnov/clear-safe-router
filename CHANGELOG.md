@@ -2,6 +2,17 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.5.4
+
+### Documentation
+
+- README and the shipped skill now link the new
+  [clear-safe-router-example](https://github.com/AndrewBubnov/clear-safe-router-example)
+  repository — a complete CRM application demonstrating the router's patterns
+  (file routes, typed search, guards, actions, blockers, prefetch, scroll
+  restoration, and the TanStack Query external-cache recipe) with a pattern
+  test suite.
+
 ## 3.5.3
 
 ### Fixed
