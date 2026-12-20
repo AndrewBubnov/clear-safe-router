@@ -29,6 +29,7 @@ Most React routers ask you to choose: central route config *or* file-based route
 - **Small, explicit API** — loaders, caching, invalidation, blockers, prefetch, actions. No RouteProvider nesting, no plugin context, no magic.
 
 > TL;DR? **[Try the live playground](https://clear-safe-router.vercel.app/)** — no setup, click around.
+> Prefer reading code? **[clear-safe-router-example](https://github.com/AndrewBubnov/clear-safe-router-example)** is a small CRM app using the patterns below end to end.
 
 ## Features
 
