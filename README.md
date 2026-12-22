@@ -1260,9 +1260,35 @@ visibility/online controls) when you only need the platform seam.
 `setupTestRouter` saves the previous env and `routerConfig`, installs the
 memory env (or your own), resets state, applies `context`, registers the
 routes, and `dispose()` resets and restores both. Rendering a React tree on
-top (e.g. Testing Library's `render(<Router />)`) remains your setup step
-after calling it; the testing entry itself never imports React or touches
-the DOM, and it adds nothing to the main bundle.
+top remains your setup step after calling it; the testing entry itself never
+imports React or touches the DOM, and it adds nothing to the main bundle.
+The rendered variant is a ~15-line project-local helper — build it on
+`setupTestRouter` rather than shipping it in the testing entry, so it stays
+independent of your render stack (Testing Library, `createRoot`, browser
+mode) and React version:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { Router } from 'clear-safe-router';
+import { setupTestRouter } from 'clear-safe-router/testing';
+
+let testRouter: ReturnType<typeof setupTestRouter>;
+let utils: ReturnType<typeof render>;
+beforeEach(() => {
+  // Install the memory env and reset BEFORE mounting: the router bootstrap
+  // navigates to the env's current location on mount.
+  testRouter = setupTestRouter({ routes: routeTree, initialUrl: '/' });
+  utils = render(<Router routes={routeTree} />);
+});
+afterEach(() => {
+  utils.unmount();      // first: unmount cancels in-flight work while the env is still installed
+  testRouter.dispose(); // then: reset + restore previous env/config
+});
+
+it('renders the invoice list', async () => {
+  expect(await screen.findByText(/inv-1/)).toBeTruthy();
+});
+```
 
 Async navigation inside React tests (`navigate`, `invalidate`) triggers
 React's `act(...)` advisory — wrap the call in `await act(async () => { ... })`
