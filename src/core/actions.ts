@@ -20,6 +20,7 @@ import {
   loaderErrors,
   beforeLoadErrors,
   committedLocationRef,
+  committedHistoryIndexRef,
   navigationSeqRef,
   routeErrors,
   routeKey,
@@ -693,21 +694,18 @@ export const prefetch = (
   });
 export const handlePopState = () => {
   const env = getRouterEnv();
-  if (suppressPopstateRef.current.length > 0) {
-    const expected = suppressPopstateRef.current[0]!;
-    if (env.currentUrl() === expected) {
-      suppressPopstateRef.current.shift();
-      return;
-    }
-    // A different URL arrived while a revert was pending — the pending revert
-    // is stale (the user raced another history move). Drop it and process the
-    // real event.
-    suppressPopstateRef.current = [];
+  const index = env.historyIndex?.();
+  const expected = suppressPopstateRef.current;
+  if (expected) {
+    suppressPopstateRef.current = undefined;
+    if (env.currentUrl() === expected.url &&
+        (expected.index === undefined || index === undefined || expected.index === index)) return;
   }
 
   // Leaving the current page via history buttons must save its scroll too —
   // loadLocation skips capture on the popstate path by design.
-  captureScroll(snapshot().location);
+  const committed = committedLocationRef.current ?? snapshot().location;
+  captureScroll(committed);
   const { pathname, search, state } = env.currentLocation();
   const location = { pathname, search, state };
   if (
@@ -718,10 +716,17 @@ export const handlePopState = () => {
       blockerStateStore.setState("blocked");
       blockedTargetStore.setState(location);
     }
-    suppressPopstateRef.current.push(
-      `${snapshot().location.pathname}${snapshot().location.search}`,
-    );
-    env.forward();
+    const from = committedHistoryIndexRef.current;
+    const delta = from === undefined || index === undefined ? undefined : from - index;
+    const url = `${committed.pathname}${committed.search}`;
+    if (delta === 0) {
+      if (env.currentUrl() !== url) env.replace(url, committed.state);
+    } else {
+      suppressPopstateRef.current = { url, index: from };
+      if (delta !== undefined && env.go) env.go(delta);
+      else if (delta !== undefined && delta < 0) env.back();
+      else env.forward();
+    }
     emitSnapshot();
     return;
   }
@@ -802,10 +807,11 @@ export const resetRouterState = () => {
   blockerStateStore.setState("unblocked");
   blockedTargetStore.setState(null);
   cacheSnapshotStore.setState([]);
-  suppressPopstateRef.current = [];
+  suppressPopstateRef.current = undefined;
   routesRef.current = undefined;
   navigationSeqRef.current++;
   committedLocationRef.current = undefined;
+  committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
   snapshotRef.current = {
     location: initialLocation(),
     status: "idle",

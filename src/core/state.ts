@@ -50,18 +50,14 @@ export const navigationSeqRef: { current: number } = { current: 0 };
  * overwritten with the target URL during the pending phase, so guard redirects
  * can still see where the navigation actually came from. */
 export const committedLocationRef: { current: RouterLocation | undefined } = { current: undefined };
+export const committedHistoryIndexRef: { current: number | undefined } = { current: undefined };
 export const activeControllerRef: { current: AbortController | undefined } = {
   current: undefined,
 };
-/** When a popstate is reverted with history.forward() (blocker), this holds the
- * URL the revert should land on. Only a popstate landing on exactly that URL is
- * swallowed — a real user navigation in between is processed normally. */
-/** Popstate events expected to be the blocker's own revert (`forward()`): each
- * blocked popstate queues the URL it should land back on. A queued URL is
- * consumed only when a popstate actually lands there — a different event (the
- * user racing another history move) is processed normally instead of being
- * swallowed by a string match. */
-export const suppressPopstateRef: { current: string[] } = { current: [] };
+/** The entry a blocker's compensating traversal should land on. */
+export const suppressPopstateRef: {
+  current: { url: string; index: number | undefined } | undefined;
+} = { current: undefined };
 
 // ——— subscriptions ———
 export const listeners = new Set<() => void>();

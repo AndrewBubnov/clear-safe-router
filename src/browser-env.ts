@@ -5,17 +5,53 @@
  */
 import type { RouterEnv } from './core/env';
 
+const currentUrl = () => `${window.location.pathname}${window.location.search}`;
+// Keep the URL of entries created by this adapter for browsers without the
+// Navigation API. Leave app-owned history.state intact.
+let knownUrls: string[] = [];
+let knownIndex = 0;
+const findKnownIndex = () => {
+  const url = currentUrl();
+  if (knownUrls[knownIndex] === url) return knownIndex;
+  const first = knownUrls.indexOf(url);
+  if (first < 0 || first !== knownUrls.lastIndexOf(url)) return undefined;
+  return first;
+};
+const rememberCurrentEntry = () => {
+  const index = findKnownIndex();
+  if (index === undefined) {
+    knownUrls = [currentUrl()];
+    knownIndex = 0;
+  } else {
+    knownIndex = index;
+  }
+};
+
 export const browserEnv: RouterEnv = {
   currentLocation: () => ({
     pathname: window.location.pathname,
     search: window.location.search,
     state: window.history.state,
   }),
-  currentUrl: () => `${window.location.pathname}${window.location.search}`,
-  push: (url, state) => window.history.pushState(state ?? null, '', url),
-  replace: (url, state) => window.history.replaceState(state ?? null, '', url),
+  currentUrl,
+  push: (url, state) => {
+    rememberCurrentEntry();
+    window.history.pushState(state ?? null, '', url);
+    knownUrls.splice(++knownIndex, knownUrls.length, currentUrl());
+  },
+  replace: (url, state) => {
+    rememberCurrentEntry();
+    window.history.replaceState(state ?? null, '', url);
+    knownUrls[knownIndex] = currentUrl();
+  },
   back: () => window.history.back(),
   forward: () => window.history.forward(),
+  historyIndex: () => {
+    const navigation = (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation;
+    const nativeIndex = navigation?.currentEntry?.index;
+    return nativeIndex === undefined || nativeIndex < 0 ? findKnownIndex() : nativeIndex;
+  },
+  go: (delta) => window.history.go(delta),
   onPopState: (listener) => {
     window.addEventListener('popstate', listener);
     return () => window.removeEventListener('popstate', listener);

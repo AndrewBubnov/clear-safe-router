@@ -33,6 +33,10 @@ export interface RouterEnv {
    * listeners itself after moving. */
   back(): void;
   forward(): void;
+  /** Position within the current history stack, when the platform exposes it. */
+  historyIndex?(): number | undefined;
+  /** Traverse by a signed offset (negative goes backwards). */
+  go?(delta: number): void;
   /** History event subscription (popstate); return an unsubscribe function. */
   onPopState(listener: () => void): () => void;
   /** View transitions; omit or leave undefined to commit synchronously.

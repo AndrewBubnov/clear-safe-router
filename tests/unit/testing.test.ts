@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { navigate, prefetch, resetRouterState, subscribeToPopState } from '../../src/core/actions';
 import { configureRouter, routerConfig } from '../../src/core/config';
 import { getRouterEnv, nullEnv, setRouterEnv } from '../../src/core/env';
-import { snapshot } from '../../src/core/state';
+import { blockerStateStore, blockedTargetStore, committedHistoryIndexRef, snapshot } from '../../src/core/state';
 import {
   createMemoryEnv,
   setupTestRouter,
@@ -82,6 +82,28 @@ describe('createMemoryEnv', () => {
 });
 
 describe('setupTestRouter', () => {
+  it('restores the original entry after blocking Forward and multi-entry traversal', async () => {
+    const env = createMemoryEnv('/a');
+    const routes = node('__root__', '/', {}, [node('/a', '/a'), node('/b', '/b'), node('/c', '/c')]);
+    handle = setupTestRouter({ routes, env });
+    await navigate('/b');
+    await navigate('/c');
+    env.go?.(-2);
+    await vi.waitFor(() => expect(committedHistoryIndexRef.current).toBe(0));
+
+    blockerStateStore.setState('charged');
+    env.forward();
+    expect(env.currentUrl()).toBe('/a');
+    expect(snapshot().location.pathname).toBe('/a');
+    expect(blockedTargetStore.getState()?.pathname).toBe('/b');
+
+    blockerStateStore.setState('charged');
+    env.go?.(2);
+    expect(env.currentUrl()).toBe('/a');
+    expect(blockedTargetStore.getState()?.pathname).toBe('/c');
+    expect(env.entries().map(({ pathname }) => pathname)).toEqual(['/a', '/b', '/c']);
+  });
+
   it('discards queued prefetches and frees the new router to start its own work', async () => {
     const signals: AbortSignal[] = [];
     let release!: () => void;

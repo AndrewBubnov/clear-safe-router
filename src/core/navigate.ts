@@ -5,6 +5,7 @@ import {
   blockedTargetStore,
   cache,
   committedLocationRef,
+  committedHistoryIndexRef,
   contextStore,
   dataStore,
   loaderErrors,
@@ -77,6 +78,7 @@ const commitNow = (
     else if (url !== env.currentUrl()) env.push(url, next.location.state);
     else env.replace(url, next.location.state);
     committedLocationRef.current = next.location;
+    committedHistoryIndexRef.current = env.historyIndex?.();
     dataStore.setState(new Map(next.data));
     setSnapshot(next);
     emit();
@@ -382,6 +384,7 @@ export const loadLocation = async (
         `${location.pathname}${location.search}`,
         location.state,
       );
+      committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
       emit();
     } else {
       const pendingCommit = commitNow(committedSnapshot, options.replace, false, {
@@ -448,6 +451,7 @@ export const loadLocation = async (
         `${location.pathname}${location.search}`,
         location.state,
       );
+      committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
       emit();
       scheduleGc(matches, location);
     } else {

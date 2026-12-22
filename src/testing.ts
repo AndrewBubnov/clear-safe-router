@@ -91,6 +91,13 @@ export const createMemoryEnv = (
       set.delete(listener);
     };
   };
+  const go = (delta: number) => {
+    const next = index + delta;
+    if (!Number.isInteger(next) || next < 0 || next >= entries.length || next === index) return;
+    index = next;
+    logArr.push(delta < 0 ? 'back' : 'forward');
+    notify(popListeners);
+  };
 
   return {
     entries: () => entries.map((entry) => ({ ...entry })),
@@ -129,18 +136,10 @@ export const createMemoryEnv = (
       entries[index] = parse(url, state);
       logArr.push(`replace:${url}`);
     },
-    back: () => {
-      if (index <= 0) return;
-      index -= 1;
-      logArr.push('back');
-      notify(popListeners);
-    },
-    forward: () => {
-      if (index >= entries.length - 1) return;
-      index += 1;
-      logArr.push('forward');
-      notify(popListeners);
-    },
+    back: () => go(-1),
+    forward: () => go(1),
+    historyIndex: () => index,
+    go,
     onPopState: (listener) => subscribeTo(popListeners, listener),
     scrollTo: (scrollOptions) => {
       if (scrollOptions.top !== undefined) windowScroll.top = scrollOptions.top;

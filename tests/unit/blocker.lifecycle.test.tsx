@@ -23,6 +23,28 @@ afterEach(() => {
 });
 
 describe('useBlocker lifecycle', () => {
+  it('reverts a blocked browser Forward and preserves the forward entry', async () => {
+    const tree = root([
+      node('/edit', '/edit', { component: () => <p>edit</p> }),
+      node('/review', '/review', { component: () => <p>review</p> }),
+    ]);
+    renderAt('/edit', tree);
+    await screen.findByText('edit');
+    await act(async () => { await routerRuntime.navigate('/review'); });
+    window.history.back();
+    await screen.findByText('edit');
+
+    const guard = renderHook(() => useBlocker(() => true));
+    window.history.forward();
+    await waitFor(() => expect(blockedTargetStore.getState()?.pathname).toBe('/review'));
+    await waitFor(() => expect(window.location.pathname).toBe('/edit'));
+    expect(screen.getByText('edit')).toBeTruthy();
+
+    guard.unmount();
+    window.history.forward();
+    await screen.findByText('review');
+  });
+
   it('releases the global charged state when the hook unmounts', async () => {
     const tree = root([
       node('/', '/', { component: () => <p>home</p> }),
