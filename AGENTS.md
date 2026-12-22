@@ -107,7 +107,8 @@ When adding a `RouterEnv` method, update all implementations:
 1. `RouterEnv` in `src/core/env.ts`
 2. `nullEnv` in `src/core/env.ts`
 3. `browserEnv` in `src/browser-env.ts`
-4. Memory envs in tests (for example `tests/unit/headless.env.test.ts`)
+4. The shipped testing memory env (`createMemoryEnv` in `src/testing.ts`)
+5. Memory envs in tests (for example `tests/unit/headless.env.test.ts`)
 
 ## Public API and Packaging
 
@@ -117,6 +118,7 @@ Public subpaths:
 - `clear-safe-router/core` — headless kernel (`src/core/index.ts`)
 - `clear-safe-router/browser-env` — browser `RouterEnv` (`src/browser-env.ts`)
 - `clear-safe-router/vite` — Vite plugin (`src/vite-plugin/index.ts`)
+- `clear-safe-router/testing` — core-only test utilities (`src/testing.ts`): memory env, isolated setup/dispose, subscribe-based waits; never imported by the main bundle
 
 Rules:
 

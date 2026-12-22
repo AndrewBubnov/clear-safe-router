@@ -43,6 +43,10 @@
     "./generate": {
       "types": "./scripts/generate-routes-core.d.mts",
       "import": "./scripts/generate-routes-core.mjs"
+    },
+    "./testing": {
+      "import": "./dist/testing.js",
+      "types": "./dist/types/testing.d.ts"
     }
   },
   "files": [

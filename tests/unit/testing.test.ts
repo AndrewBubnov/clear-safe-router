@@ -1,0 +1,164 @@
+// @vitest-environment node
+// The shipped testing subpath (clear-safe-router/testing) under a memory env
+// in plain Node: it must work with no DOM at all, like the core itself.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { navigate, resetRouterState } from '../../src/core/actions';
+import { configureRouter, routerConfig } from '../../src/core/config';
+import { getRouterEnv, nullEnv, setRouterEnv } from '../../src/core/env';
+import { snapshot } from '../../src/core/state';
+import {
+  createMemoryEnv,
+  setupTestRouter,
+  waitForSnapshot,
+  waitForStatus,
+  type TestRouterHandle,
+} from '../../src/testing';
+import type { RouteNode } from '../../src/core/types';
+
+const node = (id: string, path: string, options: RouteNode['options'] = {}, children: RouteNode[] = []): RouteNode =>
+  ({ id: id as RouteNode['id'], path, options, children });
+
+let handle: TestRouterHandle | undefined;
+afterEach(() => {
+  handle?.dispose();
+  handle = undefined;
+  setRouterEnv(nullEnv);
+  resetRouterState();
+  configureRouter({ defaultPrefetch: 'auto' });
+});
+
+describe('createMemoryEnv', () => {
+  it('models a history stack: push truncates forward entries, back/forward emit popstate', () => {
+    const env = createMemoryEnv('/a?x=1');
+    const pops: string[] = [];
+    env.onPopState(() => pops.push(env.currentUrl()));
+
+    expect(env.currentLocation()).toEqual({ pathname: '/a', search: '?x=1', state: null });
+    env.push('/b', { modal: true });
+    env.push('/c', null);
+    expect(env.index()).toBe(2);
+
+    env.back();
+    expect(env.currentUrl()).toBe('/b');
+    expect(env.currentLocation().state).toEqual({ modal: true });
+    expect(pops).toEqual(['/b']);
+
+    // Pushing after back() truncates the forward entry (/c is gone).
+    env.push('/d', null);
+    expect(env.entries().map((e) => e.pathname)).toEqual(['/a', '/b', '/d']);
+    env.forward();
+    expect(env.currentUrl()).toBe('/d');
+    expect(pops).toEqual(['/b']);
+
+    env.replace('/e', undefined);
+    expect(env.currentLocation()).toEqual({ pathname: '/e', search: '', state: null });
+    expect(env.log()).toContain('push:/b');
+    expect(env.log()).toContain('replace:/e');
+  });
+
+  it('stores window scroll and element stubs, and fires visibility/online controls', () => {
+    const env = createMemoryEnv('/');
+    env.scrollTo({ top: 120, left: 5 });
+    expect(env.scrollPos()).toEqual({ top: 120, left: 5 });
+    env.scrollTo({ top: 40 });
+    expect(env.scrollPos()).toEqual({ top: 40, left: 5 });
+
+    const el = env.registerElement('feed', { scrollHeight: 900, clientHeight: 100, scrollTop: 10 });
+    expect(env.elementById('feed')).toBe(el);
+    expect(env.elementById('missing')).toBeNull();
+    env.scrollElementTo(el, { top: 55 });
+    expect(env.elementScrollPos(el)).toEqual({ top: 55, left: 0 });
+
+    const seen: string[] = [];
+    env.onVisibilityChange(() => seen.push(`visible:${env.isVisible()}`));
+    env.onOnline(() => seen.push('online'));
+    env.setVisible(false);
+    env.setVisible(false);
+    env.setVisible(true);
+    env.emitOnline();
+    expect(seen).toEqual(['visible:false', 'visible:true', 'online']);
+    expect(createMemoryEnv('/', { smallTouchDevice: true }).isSmallTouchDevice()).toBe(true);
+  });
+});
+
+describe('setupTestRouter', () => {
+  it('installs env, applies context after reset, and dispose restores env + config', async () => {
+    setRouterEnv(nullEnv);
+    configureRouter({ defaultPrefetch: 'render' });
+    const previousEnv = getRouterEnv();
+
+    handle = setupTestRouter({
+      routes: node('__root__', '/', {}, [
+        node('/who', '/who', {
+          loader: async ({ context }) => ({ authed: context.authed ?? null }),
+        }),
+      ]),
+      initialUrl: '/who',
+      context: { authed: true },
+    });
+    expect(getRouterEnv()).toBe(handle.env);
+
+    // Simulate config drift while the test runs; dispose must undo it.
+    configureRouter({ defaultPrefetch: 'hover' });
+    await navigate('/who');
+    expect(snapshot().status).toBe('active');
+    expect([...snapshot().data.values()]).toContainEqual({ authed: true });
+
+    handle.dispose();
+    expect(getRouterEnv()).toBe(previousEnv);
+    expect(routerConfig.defaultPrefetch).toBe('render');
+    expect(snapshot().status).toBe('idle');
+
+    // Disposing twice is a no-op.
+    handle.dispose();
+    expect(getRouterEnv()).toBe(previousEnv);
+  });
+
+  it('waitForStatus/waitForLocation resolve on publish and reject on timeout', async () => {
+    let release!: (value: string) => void;
+    const gate = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    handle = setupTestRouter({
+      routes: node('__root__', '/', {}, [
+        node('/slow', '/slow', { loader: () => gate }),
+        node('/fast', '/fast'),
+      ]),
+      initialUrl: '/',
+    });
+
+    const navigation = navigate('/slow');
+    const pending = await handle.waitForStatus('pending');
+    expect(pending.location.pathname).toBe('/slow');
+    expect(snapshot().status).toBe('pending');
+
+    release('done');
+    // The pending snapshot already carries the target location, so
+    // waitForLocation alone would have resolved before the loader finished;
+    // waitForStatus('active') is the settled signal.
+    const landed = await handle.waitForStatus('active');
+    expect(landed.location.pathname).toBe('/slow');
+    await navigation;
+
+    // Already-satisfied waits resolve immediately.
+    await handle.waitForLocation({ pathname: '/slow', search: '' });
+    await expect(handle.waitForLocation('/never', { timeout: 30 })).rejects.toThrow(/timed out/);
+  });
+
+  it('waitForSnapshot surfaces a throwing predicate in the timeout error', async () => {
+    handle = setupTestRouter({
+      routes: node('__root__', '/', {}, [node('/', '/')]),
+      initialUrl: '/',
+    });
+    await expect(
+      waitForSnapshot(
+        () => {
+          throw new Error('predicate boom');
+        },
+        { timeout: 30 },
+      ),
+    ).rejects.toThrow(/predicate boom/);
+    await expect(waitForStatus('pending', { timeout: 30 })).rejects.toThrow(/timed out/);
+    expect(vi.fn()).toBeTypeOf('function');
+  });
+});

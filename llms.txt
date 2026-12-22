@@ -53,6 +53,13 @@ head, this copy describes the version you installed.
   `getState`/`setState`/`subscribe`.
 - `clear-safe-router/browser-env` — browser `RouterEnv` implementation,
   reusable by non-React adapters.
+- `clear-safe-router/testing` — core-only test utilities (no React/DOM):
+  `createMemoryEnv` (in-memory `RouterEnv` with history stack/popstate,
+  scroll store, visibility/online controls), `setupTestRouter` (installs
+  env, resets in contract order, registers routes, `dispose()` restores
+  previous env + `routerConfig`), subscribe-based
+  `waitForSnapshot`/`waitForLocation`/`waitForStatus`, and `snapshot`/
+  `subscribe` re-exports. Rendering a React tree stays the consumer's setup.
 - `clear-safe-router/vite` — Vite plugin: generates the route tree and the
   typed route registry.
 - `clear-safe-router/core-entry` is not a subpath — the kernel ships as

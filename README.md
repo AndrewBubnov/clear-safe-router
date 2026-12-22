@@ -1231,6 +1231,39 @@ story from a clean router. It does **not** reset `RouterEnv` or
 `routerConfig`; restore those explicitly if a test changed them.
 `setRouterConfig(tree)` registers a route tree without rendering.
 
+For headless (non-rendered) router tests, the `clear-safe-router/testing`
+subpath ships that boilerplate assembled — a memory `RouterEnv` with a real
+history stack, the install/reset/register order, env+config restoration, and
+subscribe-based waits instead of polling the snapshot:
+
+```ts
+import { setupTestRouter } from 'clear-safe-router/testing';
+import { navigate } from 'clear-safe-router/core';
+
+let testRouter: ReturnType<typeof setupTestRouter>;
+beforeEach(() => {
+  testRouter = setupTestRouter({ routes: routeTree, initialUrl: '/invoices' });
+});
+afterEach(() => testRouter.dispose());
+
+it('loads the invoice', async () => {
+  const navigation = navigate('/invoices/inv-1');
+  await testRouter.waitForStatus('active'); // or waitForLocation('/invoices/inv-1')
+  await navigation;
+  expect(testRouter.getSnapshot().location.pathname).toBe('/invoices/inv-1');
+});
+```
+
+`createMemoryEnv(initialUrl)` on its own gives the same in-memory env
+(history stack with popstate, scroll position store, element stubs, and
+visibility/online controls) when you only need the platform seam.
+`setupTestRouter` saves the previous env and `routerConfig`, installs the
+memory env (or your own), resets state, applies `context`, registers the
+routes, and `dispose()` resets and restores both. Rendering a React tree on
+top (e.g. Testing Library's `render(<Router />)`) remains your setup step
+after calling it; the testing entry itself never imports React or touches
+the DOM, and it adds nothing to the main bundle.
+
 Async navigation inside React tests (`navigate`, `invalidate`) triggers
 React's `act(...)` advisory — wrap the call in `await act(async () => { ... })`
 the same way you would any async state update; the router cannot do this for

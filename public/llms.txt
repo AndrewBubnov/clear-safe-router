@@ -14,6 +14,7 @@
 - [React API](src/index.tsx): Root `clear-safe-router` barrel: `Router`, `Link`, route helpers, hooks, and public types.
 - [Headless core](src/core/index.ts): `clear-safe-router/core`; curated framework-free API for navigation, matching, loaders, guards, caching, actions, and state — plus low-level adapter primitives (`commit`, `loadLocation`, `handlePopState`, scroll helpers, and stores).
 - [Browser environment](src/browser-env.ts): `clear-safe-router/browser-env`; DOM implementation of `RouterEnv` reusable by non-React adapters.
+- [Testing utilities](src/testing.ts): `clear-safe-router/testing`; core-only test helpers — memory `RouterEnv` (`createMemoryEnv`), isolated setup/dispose (`setupTestRouter`), subscribe-based waits (`waitForSnapshot`/`waitForLocation`/`waitForStatus`).
 - [Vite plugin](src/vite-plugin/index.ts): `clear-safe-router/vite`; generates the route tree and typed route registry.
 - [Core build entry](src/core-entry.ts): Thin Rollup entry that re-exports `src/core`; contains no logic.
 
@@ -67,7 +68,7 @@ npx tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler \
 ## Core Rules
 
 - `src/core` is framework-free. Platform behavior belongs in `RouterEnv` implementations.
-- Update `RouterEnv`, `nullEnv`, `browserEnv`, and test memory envs together when adding a platform method.
+- Update `RouterEnv`, `nullEnv`, `browserEnv`, the shipped testing memory env (`src/testing.ts`), and test memory envs together when adding a platform method.
 - Keep `src/core/index.ts` curated; do not expose cache maps, refs, or listener internals from the public core barrel.
 - Preserve the root `clear-safe-router` API. Prefer additive changes; breaking changes require a major version.
 - `RouterEnv` and `routerConfig.onPrefetch` are process-global: one adapter per process.
