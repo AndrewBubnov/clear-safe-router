@@ -7,8 +7,9 @@ import {
   navigate,
   resetRouterState,
   setRouterConfig,
+  submitRouteAction,
 } from '../../src/core/actions';
-import { snapshot } from '../../src/core/state';
+import { contextStore, snapshot } from '../../src/core/state';
 import { setRouterEnv, getRouterEnv, nullEnv } from '../../src/core/env';
 import { createMemoryEnv } from '../../src/testing';
 import type { RouteNode } from '../../src/core/types';
@@ -28,6 +29,70 @@ describe('headless core (memory env, node runtime)', () => {
   afterEach(() => {
     setRouterEnv(nullEnv);
     resetRouterState();
+  });
+
+  it('lets an old action return its result without updating the new router', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/edit', '/edit', {
+        actions: ({ setContext }) => ({
+          save: async () => {
+            await pending;
+            setContext({ owner: 'old' });
+            return 'saved';
+          },
+        }),
+      }),
+    ]));
+    await navigate('/edit');
+    const action = submitRouteAction('save', {});
+
+    resetRouterState();
+    const loader = vi.fn();
+    setRouterConfig(node('__root__', '/', {}, [node('/edit', '/edit', { loader })]));
+    contextStore.setState({ owner: 'new' });
+    finish();
+
+    await expect(action).resolves.toBe('saved');
+    expect(contextStore.getState()).toEqual({ owner: 'new' });
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('aborts an action refresh guard when the router resets', async () => {
+    let begin!: (signal: AbortSignal) => void;
+    let finish!: () => void;
+    const entered = new Promise<AbortSignal>((resolve) => { begin = resolve; });
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    let refreshing = false;
+    const loader = vi.fn(() => 'original');
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/edit', '/edit', {
+        loader,
+        beforeLoad: async ({ signal, setContext }) => {
+          if (!refreshing) return;
+          begin(signal);
+          await pending;
+          setContext({ owner: 'old' });
+        },
+        actions: () => ({ save: () => 'saved' }),
+      }),
+    ]));
+    await navigate('/edit');
+    refreshing = true;
+    const action = submitRouteAction('save', {});
+    const signal = await entered;
+    try {
+      resetRouterState();
+      expect(signal.aborted).toBe(true);
+      contextStore.setState({ owner: 'new' });
+    } finally {
+      finish();
+    }
+
+    await expect(action).resolves.toBe('saved');
+    expect(contextStore.getState()).toEqual({ owner: 'new' });
+    expect(loader).toHaveBeenCalledOnce();
   });
 
   it('the env is swappable and restorable', () => {

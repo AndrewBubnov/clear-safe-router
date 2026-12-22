@@ -181,6 +181,7 @@ export const navigate = async (
  * (focus/online revalidation, a real user action) still refetches. */
 const invalidationRuns = new Map<string, Promise<unknown>>();
 const actionRuns = new Map<string, Promise<unknown>>();
+let routerLifetime = new AbortController();
 const retainInvalidationRun = (key: string, run: Promise<unknown>) => {
   invalidationRuns.set(key, run);
   // Both handlers provided, so the ignored derived promise never reports an
@@ -221,6 +222,7 @@ const needsRevalidationCheck = (matches: RouteMatch[]) =>
 const checkRevalidationChain = async (
   matches: RouteMatch[],
   location: RouterLocation,
+  signal: AbortSignal,
 ): Promise<RevalidationCheck> => {
   const leaf = matches.at(-1);
   if (!leaf) return { ok: true };
@@ -231,6 +233,10 @@ const checkRevalidationChain = async (
     if (match.route.options.beforeLoad)
       hooks.push({ hook: match.route.options.beforeLoad, match });
   for (const { hook, match } of hooks) {
+    if (signal.aborted) return { ok: true };
+    const guard = new AbortController();
+    const abortGuard = () => guard.abort();
+    signal.addEventListener("abort", abortGuard, { once: true });
     try {
       await hook({
         params: match.params,
@@ -238,8 +244,9 @@ const checkRevalidationChain = async (
         urlSearchParams: new URLSearchParams(location.search),
         context: contextStore.getState(),
         location,
-        signal: new AbortController().signal,
+        signal: guard.signal,
         setContext: (update) => {
+          if (signal.aborted) return;
           contextStore.setState(
             typeof update === "function"
               ? (
@@ -266,9 +273,12 @@ const checkRevalidationChain = async (
       if (error instanceof RedirectSignal)
         return { ok: false, error, match, redirect: error.target };
       return { ok: false, error: toError(error), match, source: "beforeLoad" };
+    } finally {
+      signal.removeEventListener("abort", abortGuard);
     }
   }
   for (const match of matches) {
+    if (signal.aborted) return { ok: true };
     const searchSchema = match.route.options.validateSearch;
     if (!searchSchema) continue;
     try {
@@ -293,6 +303,7 @@ const revalidateLocations = async (
   // locations.
   allowUncachedRun = false,
 ): Promise<InvalidateResult[]> => {
+  const { signal } = routerLifetime;
   const results: InvalidateResult[] = [];
   const seen = new Set<string>();
   for (const location of locations.values()) {
@@ -318,6 +329,7 @@ const revalidateLocations = async (
     );
     let checked = false;
     for (let matchIndex = 0; matchIndex < matches.length; matchIndex++) {
+      if (signal.aborted) return results;
       const match = matches[matchIndex]!;
       if (match !== leaf && !match.route.options.loader) continue;
       const key = routeKey(match.route, location);
@@ -331,7 +343,8 @@ const revalidateLocations = async (
       if (!shouldRun) continue;
       if (!checked && needsRevalidationCheck(matches)) {
         checked = true;
-        const check = await checkRevalidationChain(matches, location);
+        const check = await checkRevalidationChain(matches, location, signal);
+        if (signal.aborted) return results;
         if (!check.ok) {
           results.push({
             path: `${location.pathname}${location.search}`,
@@ -391,6 +404,7 @@ const revalidateLocations = async (
             // so invalidation joins that single flight instead.
             if (flight && !flight.signal.aborted)
               await flight.promise.catch(() => {});
+            if (signal.aborted) return results;
             const started = runLoader(
               match,
               location,
@@ -402,6 +416,7 @@ const revalidateLocations = async (
             value = await started;
           }
         }
+        if (signal.aborted) return results;
         // A superseded run means a newer load owns this key (a navigation
         // aborting this invalidate's in-flight flight): publishing its
         // resolution would clobber the newer owner's fresher result. This is
@@ -444,6 +459,7 @@ const revalidateLocations = async (
         beforeLoadErrors.delete(match.route.id);
         emitSnapshot();
       } catch (error) {
+        if (signal.aborted) return results;
         const normalized = toError(error);
         results.push({
           path: `${location.pathname}${location.search}`,
@@ -515,9 +531,12 @@ export const invalidate = async (
       );
   }
   if (Array.isArray(target)) {
+    const { signal } = routerLifetime;
     const results: InvalidateResult[] = [];
-    for (const entry of target)
+    for (const entry of target) {
+      if (signal.aborted) break;
       results.push(...(await invalidate(entry, options)));
+    }
     return results;
   }
   let targetPath: string;
@@ -767,6 +786,9 @@ export const withInheritedExternalCache = (
   return { ...node, options, children };
 };
 export const resetRouterState = () => {
+  const previousLifetime = routerLifetime;
+  routerLifetime = new AbortController();
+  previousLifetime.abort();
   activeControllerRef.current?.abort();
   resetPrefetchQueue();
   clearCacheAndFlights();
@@ -969,6 +991,7 @@ export const submitRouteAction = async (
   input: Record<string, unknown>,
   routeId?: string,
 ) => {
+  const { signal } = routerLifetime;
   const active = snapshot();
   const match =
     routeId === undefined
@@ -989,6 +1012,7 @@ export const submitRouteAction = async (
         | Record<string, unknown>
         | ((previous: Record<string, unknown>) => Record<string, unknown>),
     ) => {
+      if (signal.aborted) return;
       contextStore.setState(
         typeof update === "function" ? update(contextStore.getState()) : update,
       );
@@ -1013,10 +1037,11 @@ export const submitRouteAction = async (
     const result = await (action as (data: Record<string, unknown>) => unknown)(
       input,
     );
-    await invalidate(`${start.pathname}${start.search}`, { force: true });
+    if (!signal.aborted)
+      await invalidate(`${start.pathname}${start.search}`, { force: true });
     return result;
   })();
-  if (runKey) {
+  if (runKey && !signal.aborted) {
     actionRuns.set(runKey, run);
     const release = () => {
       if (actionRuns.get(runKey) === run) actionRuns.delete(runKey);
