@@ -590,9 +590,8 @@ export const invalidate = async (
 
 const runPrefetch = async (
   target: string | { to: string; params?: Record<string, string> },
-  signal?: AbortSignal,
+  attempt: AbortSignal,
 ) => {
-  const attempt = signal ?? new AbortController().signal;
   if (attempt.aborted) return;
   const location =
     typeof target === "string" ? splitLocation(target) : resolveTarget(target);
@@ -617,38 +616,61 @@ const runPrefetch = async (
   }
   // The core does not know about components: the adapter registers a warm-up
   // via `routerConfig.onPrefetch` (lazy chunk preloading lives in the view layer).
-  routerConfig.onPrefetch?.(matches);
+  if (!attempt.aborted) routerConfig.onPrefetch?.(matches);
 };
-const prefetchQueue: (() => Promise<void>)[] = [];
-let activePrefetches = 0;
+const createPrefetchQueue = () => ({
+  tasks: [] as { run: () => Promise<void>; resolve: () => void }[],
+  active: 0,
+  lifetime: new AbortController(),
+});
+let prefetchQueue = createPrefetchQueue();
 const maxConcurrentPrefetches = () => (getRouterEnv().isSmallTouchDevice() ? 2 : 4);
-const drainPrefetchQueue = () => {
+const drainPrefetchQueue = (queue: typeof prefetchQueue) => {
+  if (queue.lifetime.signal.aborted) return;
   const max = maxConcurrentPrefetches();
-  while (activePrefetches < max && prefetchQueue.length) {
-    activePrefetches++;
-    void prefetchQueue.shift()!();
+  while (queue.active < max && queue.tasks.length) {
+    queue.active++;
+    void queue.tasks.shift()!.run();
   }
+};
+const resetPrefetchQueue = () => {
+  const previous = prefetchQueue;
+  prefetchQueue = createPrefetchQueue();
+  for (const task of previous.tasks.splice(0)) task.resolve();
+  previous.lifetime.abort();
 };
 export const prefetch = (
   target: string | { to: string; params?: Record<string, string> },
   signal?: AbortSignal,
 ) =>
   new Promise<void>((resolve) => {
-    const task = async () => {
+    const queue = prefetchQueue;
+    const run = async () => {
+      const attempt = new AbortController();
+      const cancel = () => attempt.abort();
+      const onReset = () => {
+        signal?.removeEventListener("abort", cancel);
+        cancel();
+        resolve();
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      queue.lifetime.signal.addEventListener("abort", onReset, { once: true });
       try {
         // An attempt aborted while queued silently skips on dequeue; the
         // promise still resolves and the queue drains as usual.
-        if (!signal?.aborted) await runPrefetch(target, signal);
+        if (!signal?.aborted) await runPrefetch(target, attempt.signal);
       } catch {
         /* prefetch is best effort */
       } finally {
-        activePrefetches--;
+        signal?.removeEventListener("abort", cancel);
+        queue.lifetime.signal.removeEventListener("abort", onReset);
+        queue.active--;
         resolve();
-        drainPrefetchQueue();
+        drainPrefetchQueue(queue);
       }
     };
-    prefetchQueue.push(task);
-    drainPrefetchQueue();
+    queue.tasks.push({ run, resolve });
+    drainPrefetchQueue(queue);
   });
 export const handlePopState = () => {
   const env = getRouterEnv();
@@ -746,6 +768,7 @@ export const withInheritedExternalCache = (
 };
 export const resetRouterState = () => {
   activeControllerRef.current?.abort();
+  resetPrefetchQueue();
   clearCacheAndFlights();
   invalidationRuns.clear();
   actionRuns.clear();

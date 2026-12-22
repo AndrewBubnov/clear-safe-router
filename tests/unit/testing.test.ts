@@ -2,7 +2,7 @@
 // The shipped testing subpath (clear-safe-router/testing) under a memory env
 // in plain Node: it must work with no DOM at all, like the core itself.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { navigate, resetRouterState, subscribeToPopState } from '../../src/core/actions';
+import { navigate, prefetch, resetRouterState, subscribeToPopState } from '../../src/core/actions';
 import { configureRouter, routerConfig } from '../../src/core/config';
 import { getRouterEnv, nullEnv, setRouterEnv } from '../../src/core/env';
 import { snapshot } from '../../src/core/state';
@@ -82,6 +82,47 @@ describe('createMemoryEnv', () => {
 });
 
 describe('setupTestRouter', () => {
+  it('discards queued prefetches and frees the new router to start its own work', async () => {
+    const signals: AbortSignal[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const discardedLoader = vi.fn();
+    const lateGuard = vi.fn();
+    const previousRoutes = node('__root__', '/', {
+      beforeLoad: ({ signal }) => {
+        signals.push(signal);
+        return gate;
+      },
+    }, [
+      node('/held', '/held', { beforeLoad: lateGuard }),
+      node('/discarded', '/discarded'),
+    ]);
+    handle = setupTestRouter({ routes: previousRoutes });
+    const active = Array.from({ length: 4 }, () => prefetch('/held'));
+    const queued = prefetch('/discarded');
+    expect(signals).toHaveLength(4);
+    try {
+      handle.dispose();
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      await Promise.all([...active, queued]);
+
+      const freshLoader = vi.fn();
+      const routes = node('__root__', '/', {}, [
+        node('/fresh', '/fresh', { loader: freshLoader }),
+        node('/discarded', '/discarded', { loader: discardedLoader }),
+      ]);
+      handle = setupTestRouter({ routes });
+      await prefetch('/fresh');
+      expect(freshLoader).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(lateGuard).not.toHaveBeenCalled();
+    expect(discardedLoader).not.toHaveBeenCalled();
+  });
+
   it('updates the snapshot on history traversal with one shared popstate subscription', async () => {
     const env = createMemoryEnv('/a');
     const offPopState = vi.fn();

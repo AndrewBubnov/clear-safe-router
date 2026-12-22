@@ -473,8 +473,7 @@ export const loadLocation = async (
  * value flows into the prefetch loaders — without ever touching the global
  * context store, so a parallel real navigation is unaffected.
  * Guards receive the prefetch attempt's own signal: a viewport/render prefetch
- * aborted from the outside cancels in-flight guard work too. There is no
- * supersede chain — the caller's signal is the whole lifecycle.
+ * aborted by the caller or a router reset cancels in-flight guard work too.
  * Keep the hook-argument shape in sync with the guard phase of `loadLocation`. */
 export const guardsAllowPrefetch = async (
   matches: RouteMatch[],
@@ -491,6 +490,7 @@ export const guardsAllowPrefetch = async (
   // is never written.
   let localContext: Record<string, unknown> = { ...contextStore.getState() };
   for (const { hook, params } of hooks) {
+    if (signal.aborted) return { allowed: false, context: localContext };
     try {
       await hook({
         params,
