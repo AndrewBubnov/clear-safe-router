@@ -16,6 +16,26 @@ All notable changes to `clear-safe-router` are documented here.
   subscribe-based `waitForSnapshot` / `waitForLocation` / `waitForStatus`
   waits; `snapshot` / `subscribe` re-exports.
 
+### Fixed
+
+- **Test waits are cancelled on disposal.** Waits started through a
+  `setupTestRouter` handle reject when the handle is disposed and release
+  their timers and subscriptions, so an earlier test's pending wait cannot
+  be satisfied by a later test's router.
+- **Headless history traversal is wired.** `setupTestRouter` subscribes to
+  the env's popstate so `back()` / `forward()` / `navigate(-1)` update the
+  snapshot in non-rendered tests. The subscription is shared with a mounted
+  `<Router>` on the same env, so each history event is handled exactly once.
+- **Reset discards in-flight prefetch work.** `resetRouterState()` resolves
+  queued prefetches and aborts running attempts (prefetch guards observe
+  the abort between hooks), so work started before a reset cannot warm the
+  next router's routes; the next router starts with a fresh prefetch
+  concurrency budget.
+- **Test dispose restores the host location.** `dispose()` restores the
+  previous env before resetting, so the idle snapshot's location, search
+  and history state come from the restored host environment rather than
+  the test's memory env.
+
 ### Documentation
 
 - README's Testing section documents the testing subpath, including the
