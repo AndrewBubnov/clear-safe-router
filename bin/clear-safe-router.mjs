@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Zero-dependency CLI shipped with the package. `SKILL.md` inside node_modules
+// CLI shipped with the package. `SKILL.md` inside node_modules
 // is invisible to skill runners (they scan fixed directories like
 // .claude/skills/), so the CLI prints the skill on demand and installs it into
 // a scanned directory.

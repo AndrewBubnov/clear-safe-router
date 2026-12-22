@@ -9,7 +9,8 @@ and compile-time type-safe navigation. It has a framework-free kernel, a React
 adapter, and a Vite plugin that generates the route tree and route registry.
 
 - Package: `clear-safe-router` (ESM, Node >= 18; see `package.json` for the version)
-- Runtime dependencies: none. React is a peer dependency.
+- The kernel and React adapter have no bundled runtime dependencies. React is
+  a peer dependency, and the Node route generator uses `@babel/parser`.
 - Main docs: `README.md`
 - Playground: `playground/` (the main manual test app)
 

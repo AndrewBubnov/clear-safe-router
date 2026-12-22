@@ -52,6 +52,21 @@ describe('file route generator', () => {
     expect(() => generate(mismatch)).toThrow(/about\.tsx.*expected export const Route/);
   });
 
+  it('requires an actual Route export and accepts whitespace and comments in the declaration', async () => {
+    const files = { '__root.tsx': route('__root__') };
+    const invalid = await createFixture({
+      ...files,
+      'about.tsx': '// export const Route = createFileRoute("/about")({});\nexport const Other = 42;',
+    });
+    expect(() => generate(invalid)).toThrow(/about\.tsx.*expected export const Route/);
+
+    const valid = await createFixture({
+      ...files,
+      'about.tsx': "export const Route = createFileRoute /* id */ ('/about')({ component: () => <p>About</p> });",
+    });
+    expect(generate(valid)).toContain('generated 2 routes');
+  });
+
   it('reports invalid route names and duplicate route patterns', async () => {
     const invalid = await createFixture({ '__root.tsx': route('__root__'), 'bad name.tsx': route('/bad name') });
     expect(() => generate(invalid)).toThrow(/bad name\.tsx.*invalid route filename/);

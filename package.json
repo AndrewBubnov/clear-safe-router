@@ -101,6 +101,9 @@
     "cache-invalidation"
   ],
   "license": "MIT",
+  "dependencies": {
+    "@babel/parser": "^7.29.14"
+  },
   "devDependencies": {
     "@animateicons/react": "^0.13.0",
     "@emotion/react": "^11.14.0",

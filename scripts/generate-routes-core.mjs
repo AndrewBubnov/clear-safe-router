@@ -5,6 +5,22 @@
 // invalid route files; silent on success (callers do their own reporting).
 import fs from 'node:fs';
 import path from 'node:path';
+import { parse } from '@babel/parser';
+
+const declaresRoute = (body, routeId) => body.some((statement) => {
+  if (statement.type !== 'ExportNamedDeclaration') return false;
+  const { declaration } = statement;
+  if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') return false;
+  return declaration.declarations.some(({ id, init }) => {
+    if (id.type !== 'Identifier' || id.name !== 'Route') return false;
+    while (init?.type === 'TSAsExpression' || init?.type === 'TSSatisfiesExpression' ||
+           init?.type === 'TSNonNullExpression') init = init.expression;
+    if (init?.type !== 'CallExpression' || init.callee.type !== 'CallExpression') return false;
+    const factory = init.callee;
+    return factory.callee.type === 'Identifier' && factory.callee.name === 'createFileRoute' &&
+      factory.arguments[0]?.type === 'StringLiteral' && factory.arguments[0].value === routeId;
+  });
+});
 
 export const generateRoutes = ({ root, routesDirectory, generatedFile }) => {
   const routesRoot = path.resolve(root, routesDirectory);
@@ -65,9 +81,13 @@ export const generateRoutes = ({ root, routesDirectory, generatedFile }) => {
   const addRecord = (file, segments, parentId, kind) => {
     const routeId = kind === 'root' ? '__root__' : kind === 'index' ? (segments.length ? `/${segments.join('/')}/` : '/') : `/${segments.join('/')}`;
     const source = fs.readFileSync(file, 'utf8');
-    const escapedId = routeId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const declaration = new RegExp(`export\\s+const\\s+Route\\s*=\\s*createFileRoute\\(\\s*(['"])${escapedId}\\1\\s*\\)`);
-    if (!declaration.test(source)) fail(file, `expected export const Route = createFileRoute('${routeId}')({...})`);
+    let body;
+    try {
+      body = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx', 'decorators-legacy'] }).program.body;
+    } catch (error) {
+      fail(file, error.message);
+    }
+    if (!declaresRoute(body, routeId)) fail(file, `expected export const Route = createFileRoute('${routeId}')({...})`);
     if (kind === 'wildcard' && segments.at(-1) !== '$') fail(file, 'wildcard must be terminal');
     if (segments.slice(0, -1).includes('$')) fail(file, 'routes cannot be nested below a wildcard');
     const record = { id: routeId, segments, parentId, kind, file };
