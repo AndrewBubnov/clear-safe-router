@@ -2,6 +2,27 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.6.0
+
+### Added
+
+- **New `clear-safe-router/testing` subpath.** Core-only test utilities (no
+  React or DOM imports, no effect on the main bundle): `createMemoryEnv` —
+  an in-memory `RouterEnv` with a history stack (push truncates forward
+  entries, back/forward emit popstate), a scroll position store, element
+  stubs, and visibility/online controls; `setupTestRouter` — installs the
+  env, resets state in contract order, applies `context`, registers routes,
+  and `dispose()` restores the previous env and `routerConfig`;
+  subscribe-based `waitForSnapshot` / `waitForLocation` / `waitForStatus`
+  waits; `snapshot` / `subscribe` re-exports.
+
+### Documentation
+
+- README's Testing section documents the testing subpath, including the
+  rendered variant built on `setupTestRouter` (mount after setup, unmount
+  before dispose). The shipped skill gained a Testing section with the
+  headless and rendered recipes; `llms.txt` lists the new subpath.
+
 ## 3.5.4
 
 ### Documentation
