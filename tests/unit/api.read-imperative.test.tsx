@@ -63,6 +63,20 @@ describe('RouteApi.read() — the non-hook imperative read (reviewer issue 1)', 
     expect(read!.status).toBe('error');
     expect(read!.loaderError?.message).toBe('boom');
   });
+
+  it('returns the last repeated search value as a string on routes without a schema', async () => {
+    const api = getRoute('/playground/live');
+    const Live = () => <p>{api.useSearch().tag?.toUpperCase()}</p>;
+    const tree = root([
+      node('/playground/live', '/playground/live', { component: Live }),
+    ]);
+    setRouterConfig(tree);
+    window.history.replaceState(null, '', '/playground/live?tag=a&tag=b');
+    render(<Router routes={tree} />);
+
+    await screen.findByText('B');
+    expect(api.read()?.search.tag).toBe('b');
+  });
 });
 
 describe('NavigateTarget { pathname, search } — raw location targets (reviewer issue 3)', () => {

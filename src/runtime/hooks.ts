@@ -29,14 +29,14 @@ export const readRouteData = (id: string) => {
   const match = state.matches.find(item => item.route.id === resolvedId);
   if (!match) return undefined;
   const key = routeKey(match.route, state.location);
-  const raw = rawSearchParams(state.location.search);
   const schema = match.route.options.validateSearch as
     | { parse(raw: Record<string, string | string[]>): unknown }
     | undefined;
   let search: unknown;
   if (!schema) {
-    search = raw;
+    search = Object.fromEntries(new URLSearchParams(state.location.search));
   } else {
+    const raw = rawSearchParams(state.location.search);
     // One-shot read: no memoization needed, parse runs per call.
     try {
       search = schema.parse(raw);
@@ -73,13 +73,13 @@ export const useRouteData = (id: string) => {
   // call in the tree reads the same object instead of re-running parse per
   // hook call — and the stable identity keeps effect deps honest.
   const search = (() => {
-    const raw = rawSearchParams(state.location.search);
     const schema = match?.route.options.validateSearch as
       | { parse(raw: Record<string, string | string[]>): unknown }
       | undefined;
-    if (!schema) return raw;
+    if (!schema) return Object.fromEntries(new URLSearchParams(state.location.search));
     const cached = searchCache.get(schema);
     if (cached && cached.search === state.location.search) return cached.value;
+    const raw = rawSearchParams(state.location.search);
     let value: unknown;
     try {
       value = schema.parse(raw);
