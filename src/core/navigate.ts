@@ -534,12 +534,14 @@ export const schedulePolling = (
     .reverse()
     .find((match) => match.route.options.pollingInterval);
   if (!target) return;
+  const seq = navigationSeqRef.current;
+  const isActive = () => {
+    const current = snapshotGetter();
+    return seq === navigationSeqRef.current && current.status === 'active' &&
+      isSameLocation(current.location, location);
+  };
   pollTimer = setInterval(() => {
-    // Check freshness BEFORE spending the request: once the user navigated away,
-    // the old location must not keep polling. Canonical comparison — a search
-    // reorder (`?a=1&b=2` → `?b=2&a=1`) is the same location, not a departure.
-    const current = snapshotGetter().location;
-    if (!isSameLocation(current, location)) return;
+    if (!isActive()) return;
     void runLoader(
       target,
       location,
@@ -548,7 +550,7 @@ export const schedulePolling = (
       "polling",
     )
       .then((value) => {
-        if (!isSameLocation(snapshotGetter().location, location)) return;
+        if (!isActive()) return;
         // A superseded flight resolves to the SUPERSEDED sentinel (a newer
         // navigation owns this key and already published fresh data): never
         // write the sentinel into the route data the way a real value would

@@ -192,6 +192,41 @@ describe('headless core (memory env, node runtime)', () => {
     expect(loader).toHaveBeenCalledTimes(2);
   });
 
+  it('only polls an active route and resumes after successful error recovery', async () => {
+    let valid = false;
+    const loader = vi.fn(() => 'fresh');
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/list', '/list', {
+        loader,
+        pollingInterval: 10,
+        validateSearch: {
+          parse: () => {
+            if (!valid) throw new Error('invalid search');
+            return {};
+          },
+          serialize: () => ({}),
+        },
+      }),
+    ]));
+    vi.useFakeTimers();
+    try {
+      await navigate('/list');
+      expect(snapshot().status).toBe('error');
+      await vi.advanceTimersByTimeAsync(30);
+      expect(loader).not.toHaveBeenCalled();
+      expect(snapshot().data.size).toBe(0);
+
+      valid = true;
+      await invalidate('/list');
+      expect(snapshot().status).toBe('active');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(loader).toHaveBeenCalledTimes(2);
+    } finally {
+      resetRouterState();
+      vi.useRealTimers();
+    }
+  });
+
   it('invalidate revalidates the whole matched chain (parent layout loaders too)', async () => {
     const parentLoader = vi.fn().mockResolvedValue('parent-data');
     const leafLoader = vi.fn().mockResolvedValue('leaf-data');
