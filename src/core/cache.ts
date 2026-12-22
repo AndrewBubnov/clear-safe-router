@@ -33,6 +33,20 @@ const touch = (key: string, entry: CacheEntry) => {
   entry.lastUsed = Date.now();
   cache.set(key, entry);
 };
+const cancelGc = (entry: CacheEntry) => {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = undefined;
+  entry.gcExpiresAt = undefined;
+};
+const armGc = (key: string, entry: CacheEntry) => {
+  if (!entry.gcTime || entry.timer) return;
+  entry.gcExpiresAt = Date.now() + entry.gcTime;
+  entry.timer = setTimeout(() => {
+    if (cache.get(key) !== entry) return;
+    cache.delete(key);
+    syncCacheSnapshot();
+  }, entry.gcTime);
+};
 const evict = () => {
   while (cache.size > routerConfig.maxCacheSize) {
     // Active entries are computed from the matched chain: a parent's key no longer
@@ -148,11 +162,8 @@ export const runLoader = (
     flights.delete(key);
   }
   const cached = cache.get(key);
-  if (cached?.timer) {
-    clearTimeout(cached.timer);
-    cached.timer = undefined;
-  }
   if (!force && isFresh(cached)) {
+    if (reason === "navigation") cancelGc(cached!);
     if (reason === "navigation" && cached?.reason === "prefetch") {
       cached.reason = "navigation";
       cached.staleTime = externalCache
@@ -218,6 +229,11 @@ export const runLoader = (
         lastUsed: Date.now(),
       };
       cache.set(key, entry);
+      if (entry.gcTime) {
+        const { matches, location: activeLocation } = snapshot();
+        if (!matches.some((active) => routeKey(active.route, activeLocation) === key))
+          armGc(key, entry);
+      }
       evict();
       return value;
     } catch (error) {
@@ -276,19 +292,8 @@ export const scheduleGc = (matches: RouteMatch[], location: RouterLocation) => {
     matches.map((match) => routeKey(match.route, location)),
   );
   for (const [key, entry] of cache) {
-    if (activeKeys.has(key)) {
-      if (entry.timer) clearTimeout(entry.timer);
-      entry.timer = undefined;
-      entry.gcExpiresAt = undefined;
-      continue;
-    }
-    if (!entry.gcTime || entry.timer) continue;
-    entry.gcExpiresAt = Date.now() + entry.gcTime;
-    entry.timer = setTimeout(() => {
-      cache.delete(key);
-      // The snapshot must not keep listing an entry that no longer exists.
-      syncCacheSnapshot();
-    }, entry.gcTime);
+    if (activeKeys.has(key)) cancelGc(entry);
+    else armGc(key, entry);
   }
   syncCacheSnapshot();
 };

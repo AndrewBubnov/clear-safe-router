@@ -632,7 +632,7 @@ Caching semantics:
 - **Route-scoped keys** — each route's data is cached under `routeId|ownPath+search`, where `ownPath` is the part of the URL the route's own pattern consumes. A parent route shares one cache entry across all deeper URLs: navigating between sibling children (`/shop/a/1` → `/shop/a/2`) never refetches the parent's loader, while a different param value (`/shop/b`) is genuinely new data. Trailing slashes collapse into the same entry (`/users/1/` ≡ `/users/1`).
 
 - **`staleTime`** — cached data is reused while fresh. Default `0`: every navigation revalidates. `Infinity` — fresh until explicitly invalidated, evicted or garbage-collected.
-- **`gcTime`** — a timer starts when you navigate away; when it fires, the entry is dropped from memory even if still fresh. Coming back before it fires cancels the timer. Independent from `staleTime` — data can be fresh and still get garbage-collected.
+- **`gcTime`** — a timer starts when you navigate away or a loader stores data for an inactive route. When it fires, the entry is dropped from memory even if still fresh. Coming back before it fires cancels the timer.
 - **`maxCacheSize`** — LRU bound. When the limit is reached, the least recently used entry is evicted (even a fresh one); the active route's entry is never evicted.
 - **Abortability** — pass `signal` to `fetch()`; a superseded navigation cancels the in-flight loader.
 - **`minLoaderDuration`** — keeps the pending fallback visible for at least N ms to avoid flicker on fast loaders.

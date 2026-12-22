@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   invalidate,
   navigate,
+  prefetch,
   resetRouterState,
   setRouterConfig,
   submitRouteAction,
   updateSearchParams,
 } from '../../src/core/actions';
-import { contextStore, snapshot } from '../../src/core/state';
+import { cache, contextStore, snapshot } from '../../src/core/state';
 import { setRouterEnv, getRouterEnv, nullEnv } from '../../src/core/env';
 import { restoreScrollNow } from '../../src/core/scroll';
 import { createMemoryEnv } from '../../src/testing';
@@ -246,6 +247,29 @@ describe('headless core (memory env, node runtime)', () => {
     await navigate('/list');
     restoreScrollNow();
     expect(env.scrollPos()).toEqual({ top: 0, left: 0 });
+  });
+
+  it('collects inactive entries after invalidation and prefetch without another navigation', async () => {
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/list', '/list', { gcTime: 30, staleTime: Infinity, loader: () => 'list' }),
+      node('/details', '/details', { gcTime: 30, loader: () => 'details' }),
+      node('/other', '/other'),
+    ]));
+    vi.useFakeTimers();
+    try {
+      await navigate('/list');
+      await navigate('/other');
+      await invalidate('/list');
+      await prefetch('/details');
+      await vi.advanceTimersByTimeAsync(20);
+      await prefetch('/details');
+      expect(cache.size).toBe(2);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(cache.size).toBe(0);
+    } finally {
+      resetRouterState();
+      vi.useRealTimers();
+    }
   });
 
   it('invalidate revalidates the whole matched chain (parent layout loaders too)', async () => {
