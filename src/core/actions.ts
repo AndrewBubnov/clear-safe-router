@@ -60,7 +60,7 @@ import {
 } from "./navigate";
 import { captureScroll } from "./scroll";
 import { routerConfig, type BeforeLoadHook } from "./config";
-import { getRouterEnv } from "./env";
+import { getRouterEnv, type RouterEnv } from "./env";
 
 // Route lookup by id used to be a DFS over the whole tree, called up to
 // three times per resolveRouteId and again per serializeRouteSearch — i.e.
@@ -686,6 +686,30 @@ export const handlePopState = () => {
   }
   return loadLocation(location, { fromPop: true });
 };
+
+// A test handle and a mounted adapter can share one env. Each history event
+// must reach the singleton exactly once, including a blocker's revert event.
+const popStateSubscriptions = new WeakMap<RouterEnv, { users: number; unsubscribe: () => void }>();
+export const subscribeToPopState = (env: RouterEnv) => {
+  let subscription = popStateSubscriptions.get(env);
+  if (!subscription) {
+    subscription = {
+      users: 0,
+      unsubscribe: env.onPopState(() => {
+        if (getRouterEnv() === env) void handlePopState();
+      }),
+    };
+    popStateSubscriptions.set(env, subscription);
+  }
+  const active = subscription;
+  active.users++;
+  return () => {
+    if (--active.users !== 0) return;
+    popStateSubscriptions.delete(env);
+    active.unsubscribe();
+  };
+};
+
 export const processBlockedTarget = async () => {
   const target = blockedTargetStore.getState();
   blockedTargetStore.setState(null);

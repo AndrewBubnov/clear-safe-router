@@ -8,7 +8,7 @@
  * the consumer's own test setup (e.g. Testing Library) on top of the env
  * and isolation this module provides.
  */
-import { resetRouterState, setRouterConfig } from './core/actions';
+import { resetRouterState, setRouterConfig, subscribeToPopState } from './core/actions';
 import { routerConfig } from './core/config';
 import {
   getRouterEnv,
@@ -294,10 +294,12 @@ export const setupTestRouter = (options: SetupTestRouterOptions): TestRouterHand
   resetRouterState();
   if (options.context) contextStore.setState({ ...options.context });
   setRouterConfig(options.routes, options.maxCacheSize);
+  const offPopState = subscribeToPopState(env);
   const lifetime = new AbortController();
   const dispose = () => {
     if (lifetime.signal.aborted) return;
     lifetime.abort();
+    offPopState();
     resetRouterState();
     setRouterEnv(previousEnv);
     const currentConfig = routerConfig as unknown as Record<string, unknown>;

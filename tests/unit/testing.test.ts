@@ -2,7 +2,7 @@
 // The shipped testing subpath (clear-safe-router/testing) under a memory env
 // in plain Node: it must work with no DOM at all, like the core itself.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { navigate, resetRouterState } from '../../src/core/actions';
+import { navigate, resetRouterState, subscribeToPopState } from '../../src/core/actions';
 import { configureRouter, routerConfig } from '../../src/core/config';
 import { getRouterEnv, nullEnv, setRouterEnv } from '../../src/core/env';
 import { snapshot } from '../../src/core/state';
@@ -82,6 +82,39 @@ describe('createMemoryEnv', () => {
 });
 
 describe('setupTestRouter', () => {
+  it('updates the snapshot on history traversal with one shared popstate subscription', async () => {
+    const env = createMemoryEnv('/a');
+    const offPopState = vi.fn();
+    const onPopState = env.onPopState;
+    const subscribe = vi.spyOn(env, 'onPopState').mockImplementation((listener) => {
+      const unsubscribe = onPopState(listener);
+      return () => {
+        unsubscribe();
+        offPopState();
+      };
+    });
+    const routes = node('__root__', '/', {}, [node('/a', '/a'), node('/b', '/b')]);
+    handle = setupTestRouter({ routes, env });
+    const unmount = subscribeToPopState(env);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+
+    await navigate('/b');
+    await navigate(-1);
+    const back = await handle.waitForSnapshot((current) =>
+      current.status === 'active' && current.location.pathname === '/a',
+    );
+    expect(back.location.pathname).toBe(env.currentLocation().pathname);
+
+    unmount();
+    expect(offPopState).not.toHaveBeenCalled();
+    env.forward();
+    await handle.waitForSnapshot((current) =>
+      current.status === 'active' && current.location.pathname === '/b',
+    );
+    handle.dispose();
+    expect(offPopState).toHaveBeenCalledTimes(1);
+  });
+
   it('installs env, applies context after reset, and dispose restores env + config', async () => {
     setRouterEnv(nullEnv);
     configureRouter({ defaultPrefetch: 'render' });

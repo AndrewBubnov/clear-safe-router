@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { RouteMatchRoot, RouteOutlet, reportHiddenChildren } from "./route";
 import {
   configureRouter,
-  handlePopState,
   mergeContext,
   routerRuntime,
   setRouterConfig,
@@ -13,6 +12,7 @@ import {
 } from "./runtime";
 import type { RouterProps } from "./types";
 import { getRouterEnv } from "./core/env";
+import { subscribeToPopState } from "./core/actions";
 import { routerConfig } from "./core/config";
 import { useDocumentTitle } from "./use-document-title";
 
@@ -106,11 +106,8 @@ export const Router = ({
   }, [enableCacheSnapshot]);
   useEffect(() => {
     if (context) mergeContext(context);
-    const onPopState = () => {
-      void handlePopState();
-    };
     const env = getRouterEnv();
-    const offPopState = env.onPopState(onPopState);
+    const offPopState = subscribeToPopState(env);
     const stopRevalidation = setupRevalidation();
     void routerRuntime.navigate(env.currentLocation());
     return () => {
