@@ -8,7 +8,7 @@ Clear Safe Router is a provider-free React SPA router with file-based routing
 and compile-time type-safe navigation. It has a framework-free kernel, a React
 adapter, and a Vite plugin that generates the route tree and route registry.
 
-- Package: `clear-safe-router` (`0.1.x`, ESM, Node >= 18)
+- Package: `clear-safe-router` (ESM, Node >= 18; see `package.json` for the version)
 - Runtime dependencies: none. React is a peer dependency.
 - Main docs: `README.md`
 - Playground: `playground/` (the main manual test app)
