@@ -300,8 +300,9 @@ export const setupTestRouter = (options: SetupTestRouterOptions): TestRouterHand
     if (lifetime.signal.aborted) return;
     lifetime.abort();
     offPopState();
-    resetRouterState();
     setRouterEnv(previousEnv);
+    // Reset reads the current env to build the idle snapshot.
+    resetRouterState();
     const currentConfig = routerConfig as unknown as Record<string, unknown>;
     for (const key of Object.keys(currentConfig))
       if (!(key in previousConfig)) delete currentConfig[key];

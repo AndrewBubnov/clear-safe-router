@@ -157,9 +157,10 @@ describe('setupTestRouter', () => {
   });
 
   it('installs env, applies context after reset, and dispose restores env + config', async () => {
-    setRouterEnv(nullEnv);
+    const previousEnv = createMemoryEnv('/host?view=list');
+    previousEnv.setCurrent('/host?view=list', { restored: true });
+    setRouterEnv(previousEnv);
     configureRouter({ defaultPrefetch: 'render' });
-    const previousEnv = getRouterEnv();
 
     handle = setupTestRouter({
       routes: node('__root__', '/', {}, [
@@ -182,6 +183,7 @@ describe('setupTestRouter', () => {
     expect(getRouterEnv()).toBe(previousEnv);
     expect(routerConfig.defaultPrefetch).toBe('render');
     expect(snapshot().status).toBe('idle');
+    expect(snapshot().location).toEqual(previousEnv.currentLocation());
 
     // Disposing twice is a no-op.
     handle.dispose();
