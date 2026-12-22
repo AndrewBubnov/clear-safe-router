@@ -31,8 +31,7 @@ export const captureScroll = (location: RouterLocation) => {
     }
   } else {
     const { top, left } = env.scrollPos();
-    if (top) entries.push([WINDOW_KEYS.top, top]);
-    if (left) entries.push([WINDOW_KEYS.left, left]);
+    entries.push([WINDOW_KEYS.top, top], [WINDOW_KEYS.left, left]);
   }
   if (entries.length) scrollMap.set(`${location.pathname}${location.search}`, entries);
 };

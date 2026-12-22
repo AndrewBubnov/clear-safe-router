@@ -12,6 +12,7 @@ import {
 } from '../../src/core/actions';
 import { contextStore, snapshot } from '../../src/core/state';
 import { setRouterEnv, getRouterEnv, nullEnv } from '../../src/core/env';
+import { restoreScrollNow } from '../../src/core/scroll';
 import { createMemoryEnv } from '../../src/testing';
 import type { RouteNode } from '../../src/core/types';
 
@@ -225,6 +226,26 @@ describe('headless core (memory env, node runtime)', () => {
       resetRouterState();
       vi.useRealTimers();
     }
+  });
+
+  it('restores zero window offsets on both axes after previously saving a scrolled position', async () => {
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/list', '/list', { scrollRestoration: true }),
+      node('/other', '/other'),
+    ]));
+    await navigate('/list');
+    env.scrollTo({ top: 300, left: 55 });
+    await navigate('/other');
+    await navigate('/list');
+    restoreScrollNow();
+    expect(env.scrollPos()).toEqual({ top: 300, left: 55 });
+
+    env.scrollTo({ top: 0, left: 0 });
+    await navigate('/other');
+    env.scrollTo({ top: 80, left: 10 });
+    await navigate('/list');
+    restoreScrollNow();
+    expect(env.scrollPos()).toEqual({ top: 0, left: 0 });
   });
 
   it('invalidate revalidates the whole matched chain (parent layout loaders too)', async () => {
