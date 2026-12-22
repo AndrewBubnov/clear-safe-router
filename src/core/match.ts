@@ -11,8 +11,9 @@ const decodeSegment = (value: string) => {
 
 export const normalizeSearch = (search: string) => search && !search.startsWith('?') ? `?${search}` : search;
 /** Canonical search for cache keys only (the URL itself is left as authored):
- * name-then-value stable sort so `?tag=a&tag=b` and `?tag=b&tag=a` share one
- * cache entry, empty search collapses to ''. Memoized by the raw string: this
+ * stable sort by name so differently ordered keys share one cache entry while
+ * repeated values retain their loader-visible order. Empty search collapses
+ * to ''. Memoized by the raw string: this
  * runs on every routeKey() call (many per navigation, plus twice per polling
  * tick via isSameLocation) and the sort/comparisons dominate small navigations.
  * The cache is cleared wholesale when full, so distinct search strings from a
@@ -23,10 +24,8 @@ export const canonicalSearch = (search: string) => {
   if (!search || search === '?') return '';
   const cached = canonicalSearchCache.get(search);
   if (cached !== undefined) return cached;
-  const entries = [...new URLSearchParams(search).entries()]
-    .sort((a, b) => a[0].localeCompare(b[0], 'en') || a[1].localeCompare(b[1], 'en'));
-  const query = new URLSearchParams();
-  entries.forEach(([key, value]) => query.append(key, value));
+  const query = new URLSearchParams(search);
+  query.sort();
   const canonical = `?${query.toString()}`;
   if (canonicalSearchCache.size >= CANONICAL_SEARCH_CACHE_LIMIT) canonicalSearchCache.clear();
   canonicalSearchCache.set(search, canonical);

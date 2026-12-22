@@ -1135,7 +1135,7 @@ setSearchParams(prev => { prev.set('page', '2'); return prev; }); // functional
 setSearchParams('page', '2', { replace: true }); // rewrites the current entry instead of pushing a new one
 ```
 
-`setSearchParams` performs a full navigation to the same pathname with the new query: it pushes a history entry (or rewrites it with `{ replace: true }` — in both the absolute and the functional form) and runs the route `loader` again with the updated search params. Canonically identical parameters (`a%20b` vs `a+b`, reordered keys) are a no-op, as are exact duplicates. Loader data is cached per `pathname + search`, so returning to a previously visited combination of parameters is instant. To revalidate the current parameters without adding a history entry, use `useInvalidate()`:
+`setSearchParams` performs a full navigation to the same pathname with the new query: it pushes a history entry (or rewrites it with `{ replace: true }` — in both the absolute and the functional form) and runs the route `loader` again with the updated search params. Exact duplicates, equivalent encodings such as `a%20b` and `a+b`, and rearrangements of distinct keys are a no-op. Swapping the values of a repeated key changes the location and its cache key. Loader data is cached per `pathname + search`, so returning to a previously visited combination of parameters can reuse fresh data. To revalidate the current parameters without adding a history entry, use `useInvalidate()`:
 
 ```tsx
 const invalidate = useInvalidate();

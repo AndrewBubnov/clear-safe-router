@@ -162,20 +162,21 @@ describe('formatSearch (original formatSearchObject)', () => {
 });
 
 describe('isSameLocation', () => {
-  it('compares search canonically: reordered same-name params are the same location', () => {
+  it('compares distinct query keys canonically and preserves repeated value order', () => {
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=2' })).toBe(true);
     expect(isSameLocation({ pathname: '/x', search: '?b=2&a=1' }, { pathname: '/x', search: '?a=1&b=3' })).toBe(false);
     expect(isSameLocation({ pathname: '/x', search: '?a' }, { pathname: '/x', search: '?a=' })).toBe(true);
+    expect(isSameLocation({ pathname: '/x', search: '?tag=b&tag=a' }, { pathname: '/x', search: '?tag=a&tag=b' })).toBe(false);
     // Routes match by segments, so a trailing slash is not a different location.
     expect(isSameLocation({ pathname: '/clients/', search: '' }, { pathname: '/clients', search: '' })).toBe(true);
   });
 });
 
 describe('canonicalSearch', () => {
-  it('sorts by name then value, repeatedly and for multi-value keys', () => {
+  it('sorts by name while preserving the original order of multi-value keys', () => {
     expect(canonicalSearch('?b=2&a=1')).toBe('?a=1&b=2');
     expect(canonicalSearch('?b=2&a=1')).toBe('?a=1&b=2');
-    expect(canonicalSearch('?tag=b&tag=a&x=1')).toBe('?tag=a&tag=b&x=1');
+    expect(canonicalSearch('?tag=b&x=1&tag=a')).toBe('?tag=b&tag=a&x=1');
     expect(canonicalSearch('')).toBe('');
     expect(canonicalSearch('?')).toBe('');
   });

@@ -114,9 +114,9 @@ describe('prefetch queue skips aborted attempts on dequeue', () => {
 describe('canonical cache keys', () => {
 	const route = node('/list', '/list', {});
 
-	it('sorts search parameters by name, then by value', () => {
-		expect(routeKey(route, loc('/list', '?tag=b&tag=a'))).toBe(routeKey(route, loc('/list', '?tag=a&tag=b')));
-		expect(routeKey(route, loc('/list', '?x=2&x=1'))).toBe(routeKey(route, loc('/list', '?x=1&x=2')));
+	it('sorts distinct keys and keeps the order of repeated keys in the cache key', () => {
+		expect(routeKey(route, loc('/list', '?tag=b&x=1&tag=a'))).toBe(routeKey(route, loc('/list', '?x=1&tag=b&tag=a')));
+		expect(routeKey(route, loc('/list', '?tag=b&tag=a'))).not.toBe(routeKey(route, loc('/list', '?tag=a&tag=b')));
 	});
 
 	it('collapses an empty or bare search to no query at all', () => {

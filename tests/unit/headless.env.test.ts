@@ -8,6 +8,7 @@ import {
   resetRouterState,
   setRouterConfig,
   submitRouteAction,
+  updateSearchParams,
 } from '../../src/core/actions';
 import { contextStore, snapshot } from '../../src/core/state';
 import { setRouterEnv, getRouterEnv, nullEnv } from '../../src/core/env';
@@ -173,6 +174,22 @@ describe('headless core (memory env, node runtime)', () => {
     const { dataStore } = await import('../../src/core/state');
     const values = [...dataStore.getState().values()];
     expect(values).toContainEqual({ n: 42 });
+  });
+
+  it('navigates and loads fresh data when repeated query values are reordered', async () => {
+    const loader = vi.fn(({ urlSearchParams }: { urlSearchParams: URLSearchParams }) =>
+      urlSearchParams.getAll('sort'),
+    );
+    setRouterConfig(node('__root__', '/', {}, [
+      node('/list', '/list', { loader, staleTime: Infinity }),
+    ]));
+    await navigate('/list?sort=price&sort=rating');
+    updateSearchParams('sort', ['rating', 'price']);
+
+    await vi.waitFor(() => expect(snapshot().status).toBe('active'));
+    expect(env.currentLocation().search).toBe('?sort=rating&sort=price');
+    expect([...snapshot().data.values()]).toContainEqual(['rating', 'price']);
+    expect(loader).toHaveBeenCalledTimes(2);
   });
 
   it('invalidate revalidates the whole matched chain (parent layout loaders too)', async () => {
