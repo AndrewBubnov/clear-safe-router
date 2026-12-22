@@ -9,7 +9,7 @@
  * and isolation this module provides.
  */
 import { resetRouterState, setRouterConfig, subscribeToPopState } from './core/actions';
-import { routerConfig } from './core/config';
+import { configureRouter, routerConfig } from './core/config';
 import {
   getRouterEnv,
   setRouterEnv,
@@ -305,7 +305,7 @@ export const setupTestRouter = (options: SetupTestRouterOptions): TestRouterHand
     const currentConfig = routerConfig as unknown as Record<string, unknown>;
     for (const key of Object.keys(currentConfig))
       if (!(key in previousConfig)) delete currentConfig[key];
-    Object.assign(routerConfig, previousConfig);
+    configureRouter(previousConfig);
   };
   return {
     env,

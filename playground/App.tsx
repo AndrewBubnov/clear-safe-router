@@ -65,8 +65,7 @@ const Shell = () => {
   } = usePlaygroundSettings();
   return (
     <div className="pg-app">
-      {/* Remount on strategy change: Link's viewport/render effects attach at mount time only. */}
-      <PlaygroundNav key={defaultPrefetch} />
+      <PlaygroundNav />
       <main className="pg-content">
         {showCacheVisualizer && <CacheVizSlot maxSlots={maxCacheSize} />}
         {/* QueryClientProvider is needed by components reading the external cache (useQuery); loaders get the client via router context. */}
@@ -76,9 +75,7 @@ const Shell = () => {
             isAnimated={isAnimated}
             animationDuration={animationDuration}
             maxCacheSize={maxCacheSize}
-            defaultPrefetch={
-              defaultPrefetch === "auto" ? undefined : defaultPrefetch
-            }
+            defaultPrefetch={defaultPrefetch}
             defaultMinLoaderDuration={minLoaderDuration}
             enableCacheSnapshot={showCacheVisualizer}
             context={{ isAuthorized: false, queryClient }}

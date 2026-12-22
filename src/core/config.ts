@@ -38,7 +38,17 @@ export const routerConfig = {
   defaultBeforeLoad: undefined as RouteNode["options"]["beforeLoad"],
   defaultAfterLoad: undefined as RouteNode["options"]["afterLoad"],
 };
-export const configureRouter = (partial: Partial<typeof routerConfig>) =>
+const prefetchListeners = new Set<() => void>();
+export const subscribeToDefaultPrefetch = (listener: () => void) => {
+  prefetchListeners.add(listener);
+  return () => { prefetchListeners.delete(listener); };
+};
+export const configureRouter = (partial: Partial<typeof routerConfig>) => {
+  const previous = routerConfig.defaultPrefetch;
   Object.assign(routerConfig, partial);
+  if (previous !== routerConfig.defaultPrefetch)
+    prefetchListeners.forEach((listener) => listener());
+  return routerConfig;
+};
 export type BeforeLoadHook = NonNullable<RouteLogicOptions["beforeLoad"]>;
 export type AfterLoadHook = NonNullable<RouteLogicOptions["afterLoad"]>;

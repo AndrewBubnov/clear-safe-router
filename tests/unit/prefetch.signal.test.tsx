@@ -1,6 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Outlet, Router, routerRuntime } from '../../src/index';
+import { Link, Outlet, Router, routerRuntime } from '../../src/index';
+import { getRouterEnv } from '../../src/core/env';
+import { configureRouter, routerConfig } from '../../src/core/config';
 import { resetRouterState, setRouterConfig } from '../../src/runtime';
 import { cache, routeKey, snapshot } from '../../src/core/state';
 import { SUPERSEDED, runLoader } from '../../src/core/cache';
@@ -24,6 +26,38 @@ afterEach(() => {
 	resetRouterState();
 	vi.restoreAllMocks();
 	window.history.replaceState(null, '', '/');
+});
+
+it('updates existing mobile links when the Router switches its strategy to and from auto', async () => {
+	const previousDefault = routerConfig.defaultPrefetch;
+	vi.spyOn(getRouterEnv(), 'isSmallTouchDevice').mockReturnValue(true);
+	const observe = vi.fn();
+	const disconnect = vi.fn();
+	vi.stubGlobal('IntersectionObserver', class {
+		observe = observe;
+		disconnect = disconnect;
+	});
+	const tree = root([node('/', '/', { component: () => <p>home</p> })]);
+	const app = (strategy: 'none' | 'auto') => <>
+		<Link toRaw="/target">target</Link>
+		<Router routes={tree} defaultPrefetch={strategy} />
+	</>;
+	try {
+		const { rerender } = render(app('none'));
+		await screen.findByText('home');
+		const link = screen.getByRole('link', { name: 'target' });
+		expect(observe).not.toHaveBeenCalled();
+
+		rerender(app('auto'));
+		expect(screen.getByRole('link', { name: 'target' })).toBe(link);
+		expect(observe).toHaveBeenCalledWith(link);
+		rerender(app('none'));
+		expect(disconnect).toHaveBeenCalledOnce();
+	} finally {
+		cleanup();
+		vi.unstubAllGlobals();
+		configureRouter({ defaultPrefetch: previousDefault });
+	}
 });
 
 describe('beforeLoad receives the navigation abort signal', () => {

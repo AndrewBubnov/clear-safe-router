@@ -73,7 +73,7 @@ const SettingsPage = () => {
 						/>
 					</div>
 					<p className="pg-hint">
-						Auto follows the device: <code>viewport</code> on mobile (links prefetch as soon as they mount),{' '}
+						Auto follows the device: <code>viewport</code> on mobile (links prefetch after a short time in view),{' '}
 						<code>hover</code> on desktop. Applies to menu links live — routes with an explicit{' '}
 						<code>prefetch</code> prop (like the lab links) are unaffected.
 					</p>

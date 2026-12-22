@@ -1,10 +1,11 @@
-import { useEffect, useRef, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode, type MouseEvent } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode, type MouseEvent } from 'react';
 import type { DefaultPrefetch, ElementProps, LinkProps, LinkState, NonRoot, RouteId } from './types';
 import { resolveTarget, routerConfig, routerRuntime, useLinkState } from './runtime';
 // In-package deep import: the canonicalizer is an internal helper, not part of
 // the public barrels.
 import { serializeRouteSearch } from './core/actions';
 import { getRouterEnv } from './core/env';
+import { subscribeToDefaultPrefetch } from './core/config';
 
 const isMobile = () => getRouterEnv().isSmallTouchDevice();
 
@@ -65,7 +66,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>
     if (routerConfig.defaultPrefetch !== 'auto') return routerConfig.defaultPrefetch as 'hover' | 'render' | 'viewport' | 'none';
     return isMobile() ? 'viewport' : 'hover';
   };
-  const strategy: 'hover' | 'render' | 'viewport' | 'none' = resolveStrategy();
+  const strategy = useSyncExternalStore(subscribeToDefaultPrefetch, resolveStrategy, resolveStrategy);
   useEffect(() => {
     // An unresolvable target has no path to prefetch: targetPath is "" here,
     // and prefetching it would run the root index guards/loaders for a link
