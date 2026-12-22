@@ -159,6 +159,35 @@ describe('setupTestRouter', () => {
       ),
     ).rejects.toThrow(/predicate boom/);
     await expect(waitForStatus('pending', { timeout: 30 })).rejects.toThrow(/timed out/);
-    expect(vi.fn()).toBeTypeOf('function');
+  });
+
+  it('rejects handle waits on disposal and removes their timers and subscriptions', async () => {
+    const routes = node('__root__', '/', {}, [node('/next', '/next')]);
+    handle = setupTestRouter({ routes });
+    const predicate = vi.fn(() => false);
+    vi.useFakeTimers();
+    try {
+      const oldHandle = handle;
+      const pending = [
+        oldHandle.waitForSnapshot(predicate),
+        oldHandle.waitForLocation('/next'),
+        oldHandle.waitForStatus('active'),
+      ];
+      const settled = Promise.allSettled(pending);
+      expect(vi.getTimerCount()).toBe(3);
+
+      oldHandle.dispose();
+      expect(vi.getTimerCount()).toBe(0);
+      for (const result of await settled) {
+        expect(result).toEqual({ status: 'rejected', reason: new Error('Test router has been disposed') });
+      }
+
+      handle = setupTestRouter({ routes });
+      await navigate('/next');
+      expect(predicate).toHaveBeenCalledTimes(1);
+      await expect(oldHandle.waitForStatus('active')).rejects.toThrow('Test router has been disposed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -171,12 +171,18 @@ export type WaitForSnapshotOptions = {
  * and on every publish). Rejects after the timeout with the last observed
  * status/location, plus the predicate's own error if it kept throwing.
  */
-export const waitForSnapshot = (
+const waitForSnapshotWithSignal = (
   predicate: (snapshot: RouterSnapshot) => boolean,
   options: WaitForSnapshotOptions = {},
+  signal?: AbortSignal,
 ): Promise<RouterSnapshot> => {
   const timeoutMs = options.timeout ?? 1000;
   return new Promise<RouterSnapshot>((resolve, reject) => {
+    const rejectDisposed = () => reject(new Error('Test router has been disposed'));
+    if (signal?.aborted) {
+      rejectDisposed();
+      return;
+    }
     let settled = false;
     let predicateError: unknown;
     // `timer`/`unsubscribe` are initialized before the first check() below,
@@ -186,8 +192,10 @@ export const waitForSnapshot = (
       settled = true;
       clearTimeout(timer);
       unsubscribe();
+      signal?.removeEventListener('abort', onAbort);
       action();
     };
+    const onAbort = () => finish(rejectDisposed);
     const check = () => {
       if (settled) return;
       const current = snapshot();
@@ -215,28 +223,36 @@ export const waitForSnapshot = (
       );
     }, timeoutMs);
     const unsubscribe = subscribe(check);
+    signal?.addEventListener('abort', onAbort, { once: true });
     check();
   });
 };
 
-/** Wait until the snapshot location canonically equals the target
- * (pathname + search, trailing-slash/encoding/reordering-insensitive). */
-export const waitForLocation = (
-  location: string | { pathname: string; search?: string },
-  options: WaitForSnapshotOptions = {},
-): Promise<RouterSnapshot> => {
-  const target =
-    typeof location === 'string'
-      ? splitLocation(location)
-      : { pathname: location.pathname, search: location.search ?? '' };
-  return waitForSnapshot((current) => isSameLocation(current.location, target), options);
+const createSnapshotWaiters = (signal?: AbortSignal) => {
+  const waitForSnapshot = (
+    predicate: (snapshot: RouterSnapshot) => boolean,
+    options?: WaitForSnapshotOptions,
+  ) => waitForSnapshotWithSignal(predicate, options, signal);
+
+  const waitForLocation = (
+    location: string | { pathname: string; search?: string },
+    options?: WaitForSnapshotOptions,
+  ) => {
+    const target =
+      typeof location === 'string'
+        ? splitLocation(location)
+        : { pathname: location.pathname, search: location.search ?? '' };
+    return waitForSnapshot((current) => isSameLocation(current.location, target), options);
+  };
+
+  const waitForStatus = (status: RouterSnapshot['status'], options?: WaitForSnapshotOptions) =>
+    waitForSnapshot((current) => current.status === status, options);
+
+  return { waitForSnapshot, waitForLocation, waitForStatus };
 };
 
-export const waitForStatus = (
-  status: RouterSnapshot['status'],
-  options: WaitForSnapshotOptions = {},
-): Promise<RouterSnapshot> =>
-  waitForSnapshot((current) => current.status === status, options);
+/** Snapshot subscriptions that resolve on a matching publish or reject on timeout. */
+export const { waitForSnapshot, waitForLocation, waitForStatus } = createSnapshotWaiters();
 
 export type SetupTestRouterOptions = {
   routes: RouteNode;
@@ -253,7 +269,8 @@ export type TestRouterHandle = {
   env: RouterEnv;
   /** Reset router state, restore the previously installed env and the
    * previously saved `routerConfig` (including removing keys added while
-   * set up). Safe to call more than once. */
+   * set up), and reject pending waits started through this handle.
+   * Safe to call more than once. */
   dispose(): void;
   getSnapshot(): RouterSnapshot;
   waitForSnapshot: typeof waitForSnapshot;
@@ -277,10 +294,10 @@ export const setupTestRouter = (options: SetupTestRouterOptions): TestRouterHand
   resetRouterState();
   if (options.context) contextStore.setState({ ...options.context });
   setRouterConfig(options.routes, options.maxCacheSize);
-  let disposed = false;
+  const lifetime = new AbortController();
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
+    if (lifetime.signal.aborted) return;
+    lifetime.abort();
     resetRouterState();
     setRouterEnv(previousEnv);
     const currentConfig = routerConfig as unknown as Record<string, unknown>;
@@ -292,8 +309,6 @@ export const setupTestRouter = (options: SetupTestRouterOptions): TestRouterHand
     env,
     dispose,
     getSnapshot: snapshot,
-    waitForSnapshot,
-    waitForLocation,
-    waitForStatus,
+    ...createSnapshotWaiters(lifetime.signal),
   };
 };
