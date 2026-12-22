@@ -26,6 +26,7 @@ Import traps worth one look upfront:
 | `useRouteActionState` (programmatic actions) | `clear-safe-router` — **not** `react` (React 19's same-named `useActionState` is a different hook) |
 | `navigate` / `invalidate` outside React | `clear-safe-router/core` (inside components: `useNavigate` / `useInvalidate` / `Route.invalidate`) |
 | `resetRouterState` (tests) | `clear-safe-router/core` (also re-exported from the root) |
+| Test setup: memory env, isolation, waits | `clear-safe-router/testing` — `createMemoryEnv`, `setupTestRouter`, `waitForSnapshot`/`waitForLocation`/`waitForStatus` (core-only, no React/DOM) |
 | `redirect` | no root export — it is a `beforeLoad` argument, destructure it there |
 
 ## Setup
@@ -177,6 +178,67 @@ The whole surface, one line each — details live in the references (load by
   (a regenerated `routeTree.gen.ts` import does this); mutating the registered
   tree in place is not picked up.
 
+## Testing the router
+
+Headless logic tests (no rendering) go through `clear-safe-router/testing` —
+do not hand-roll a memory env or the env/reset/register order per suite:
+
+```ts
+import { setupTestRouter } from 'clear-safe-router/testing';
+import { navigate } from 'clear-safe-router/core';
+
+let testRouter: ReturnType<typeof setupTestRouter>;
+beforeEach(() => {
+  testRouter = setupTestRouter({ routes: routeTree, initialUrl: '/invoices' });
+});
+afterEach(() => testRouter.dispose());
+
+it('loads the invoice', async () => {
+  const navigation = navigate('/invoices/inv-1');
+  await testRouter.waitForStatus('active'); // subscribes; no polling sleeps
+  await navigation;
+});
+```
+
+- `setupTestRouter` guarantees the order that matters for the singleton:
+  installs the env first (reset reads the initial location from it), resets
+  state, applies `context`, registers routes. `dispose()` resets and
+  restores the previous env and `routerConfig` (including keys added during
+  the test). `createMemoryEnv` alone is the same memory history (stack +
+  popstate, scroll store, visibility/online controls) for custom setups.
+- Wait on subscriptions, not sleeps: `waitForSnapshot` /
+  `waitForLocation` / `waitForStatus`. A pending snapshot already carries
+  the target location, so pair `waitForLocation` with
+  `waitForStatus('active')` for the settled signal. Under fake timers the
+  wait timeout only fires when timers advance.
+- Rendered tests: build the helper on `setupTestRouter` + your renderer
+  (this is the shipped `renderTestRouter` shape — the testing entry itself
+  stays React-free):
+
+```tsx
+import { render } from '@testing-library/react';
+import { Router } from 'clear-safe-router';
+import { setupTestRouter } from 'clear-safe-router/testing';
+
+let testRouter: ReturnType<typeof setupTestRouter>;
+let utils: ReturnType<typeof render>;
+beforeEach(() => {
+  testRouter = setupTestRouter({ routes: routeTree, initialUrl: '/' }); // before mounting
+  utils = render(<Router routes={routeTree} />);
+});
+afterEach(() => {
+  utils.unmount();      // first: unmount cancels in-flight work
+  testRouter.dispose(); // then: reset + restore env/config
+});
+```
+
+- Wrap imperative `navigate`/`invalidate` calls in tests in
+  `await act(async () => { ... })`; always await the act (a floating
+  `void act(...)` poisons the act scope for later assertions).
+- `resetRouterState()` alone does not reset `RouterEnv`, `routerConfig`, or
+  the URL — `setupTestRouter`/`dispose()` handle env+config; skipping reset
+  between mounts keeps cache/context alive by design (remount semantics).
+
 ## Guardrails — symptoms that cost real time
 
 Check these before debugging; each rule came from an actual failure in a
@@ -201,7 +263,7 @@ router-comparison build:
 | Test asserts on the URL string | Compare parsed `URLSearchParams` values, not the serialized URL — defaults are omitted from the URL by design |
 | "Late" answers overwrite fresh ones on fast navigation | Pass the loader's `signal` into `fetch` and abort on it |
 | Mutations break when two fire at once | Serialise per entity: one in-flight mutation per list item, rollback applies by that item's key only |
-| Unit tests leak router state into each other (a later test fails only after an earlier one ran) | The router is a process-global singleton — import `resetRouterState` from `clear-safe-router/core` and call it in `beforeEach`; it clears cache/errors/scroll but not the URL or `routerConfig`, so set `window.history` yourself and restore config you changed |
+| Unit tests leak router state into each other (a later test fails only after an earlier one ran) | The router is a process-global singleton — use `setupTestRouter`/`dispose()` from `clear-safe-router/testing` (restores env + config) or hand-roll `resetRouterState` + URL setup + config restore in `beforeEach`/`afterEach`; see [Testing the router](#testing-the-router) above |
 | A section layout crashes on `data.name` right after navigation | A route level (its layout included) renders only after THAT route's loader data commits; a layout reading a DIFFERENT route's data (e.g. a parent reading its child's) may still see `undefined` — read the route's own data there, or guard cross-route reads |
 | Logout, user/locale/permission change — need everything refetched | `invalidate({ all: true })` revalidates every cache entry in one call (cache-only — uncached paths are never fetched); for a dead session prefer `resetRouterState()` + navigate: wipe the state, do not refetch it |
 | README/docs disagree with observed behavior | Trust the installed source (`dist/*.d.ts`, network log) over documentation; this repo's README documents current behavior — older installed versions differ |
