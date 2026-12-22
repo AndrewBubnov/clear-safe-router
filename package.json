@@ -65,7 +65,7 @@
   "scripts": {
     "dev": "npm run router:generate && vite",
     "build": "npm run router:generate && vite build && npm run build:lib",
-    "build:lib": "npm run clean:dist && vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "build:lib": "npm run clean:dist && vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json && node scripts/fix-declaration-imports.mjs",
     "clean:dist": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "build:playground": "npm run router:generate && vite build",
     "lint": "eslint .",

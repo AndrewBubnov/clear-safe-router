@@ -5,7 +5,8 @@
 // way (the vite plugin spawned scripts/generate-routes.mjs, which `files`
 // did not include), and no local check would have caught it.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,21 @@ try {
     const values =
       typeof target === 'string' ? [target] : Object.values(target ?? {});
     for (const value of values) if (typeof value === 'string') check(`exports "${key}"`, value);
+  }
+
+  if (!missing.length && manifest.exports?.['./testing']) {
+    const consumer = path.join(pkgDir, 'testing-consumer.mts');
+    writeFileSync(consumer, [
+      "import { setupTestRouter } from 'clear-safe-router/testing';",
+      "const router = setupTestRouter({ routes: { id: '__root__', path: '/', options: {}, children: [] } });",
+      'const pathname: string = router.getSnapshot().location.pathname;',
+      '// @ts-expect-error Reject a value that is not a RouteNode.',
+      "setupTestRouter({ routes: '/' });",
+    ].join('\n'));
+    const tsc = createRequire(import.meta.url).resolve('typescript/lib/tsc.js');
+    execFileSync(process.execPath, [tsc, '--noEmit', '--strict', '--module', 'nodenext', consumer], {
+      cwd: pkgDir, stdio: 'inherit',
+    });
   }
 
   // Any package-relative .mjs path literal inside dist must exist in the
