@@ -35,6 +35,47 @@ All notable changes to `clear-safe-router` are documented here.
   previous env before resetting, so the idle snapshot's location, search
   and history state come from the restored host environment rather than
   the test's memory env.
+- **Package declarations are NodeNext-compatible.** The library build now
+  rewrites emitted declaration imports to explicit ESM specifiers, and the
+  pack smoke check typechecks the testing entry from the packed tarball
+  under NodeNext resolution.
+- **Async actions are isolated from router resets.** An action started before
+  `resetRouterState()` still resolves for its caller, but its `setContext`
+  writes and automatic invalidation are revoked with the old router
+  lifetime; invalidation work waiting on guards/loaders from that lifetime
+  is discarded instead of publishing into the new router.
+- **Blocked history traversal reverts in the direction it came from.** The
+  blocker revert remembers the committed history index (via the Navigation
+  API when available, adapter-tracked URLs otherwise; envs gain optional
+  `historyIndex`/`go`) and reverses the actual traversal offset — including
+  blocked Forward and multi-entry traversals — instead of always going
+  forward.
+- **Repeated query values keep their order.** Canonical search sorts
+  distinct keys only, so swapping the values of a repeated key is a
+  different location with its own cache entry, and loaders observe the
+  authored order.
+- **Polling pauses outside active route state.** Poll ticks run and publish
+  only while the route is `active` under the same navigation; polling
+  resumes when invalidation recovers the route from an error.
+- **Schema-less search reads are string-valued.** On routes without
+  `validateSearch`, `useSearch()`/`read().search` return a plain string
+  record (repeated keys resolve to their last value), matching the
+  documented type. Declared schemas still receive arrays.
+- **Zero window scroll offsets are remembered.** Scroll capture saves both
+  window axes even at zero, so returning to the origin replaces a
+  previously saved nonzero position instead of restoring stale scroll.
+- **Inactive cache entries are collected after background loads.** A
+  prefetched or revalidated value stored outside the active route chain
+  arms its `gcTime` immediately; a fresh navigation cancels the timer,
+  while prefetch/invalidate re-reads keep the existing expiry.
+- **The generator validates actual route exports.** Route files are parsed
+  as TSX instead of line-regexed, so comments and strings cannot stand in
+  for the `Route` export and valid formatting (whitespace, comments) is
+  accepted. `@babel/parser` is now a runtime dependency of the generator.
+- **Auto prefetch strategy applies live to mounted links.** Changing
+  `defaultPrefetch` (including to/from `auto`) re-resolves the strategy on
+  already-mounted links without remounting; mobile viewport observation
+  starts and stops reactively.
 
 ### Documentation
 
