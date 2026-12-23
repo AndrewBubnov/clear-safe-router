@@ -2,39 +2,10 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## 3.6.0
-
-### Added
-
-- **New `clear-safe-router/testing` subpath.** Core-only test utilities (no
-  React or DOM imports, no effect on the main bundle): `createMemoryEnv` —
-  an in-memory `RouterEnv` with a history stack (push truncates forward
-  entries, back/forward emit popstate), a scroll position store, element
-  stubs, and visibility/online controls; `setupTestRouter` — installs the
-  env, resets state in contract order, applies `context`, registers routes,
-  and `dispose()` restores the previous env and `routerConfig`;
-  subscribe-based `waitForSnapshot` / `waitForLocation` / `waitForStatus`
-  waits; `snapshot` / `subscribe` re-exports.
+## 3.6.1
 
 ### Fixed
 
-- **Test waits are cancelled on disposal.** Waits started through a
-  `setupTestRouter` handle reject when the handle is disposed and release
-  their timers and subscriptions, so an earlier test's pending wait cannot
-  be satisfied by a later test's router.
-- **Headless history traversal is wired.** `setupTestRouter` subscribes to
-  the env's popstate so `back()` / `forward()` / `navigate(-1)` update the
-  snapshot in non-rendered tests. The subscription is shared with a mounted
-  `<Router>` on the same env, so each history event is handled exactly once.
-- **Reset discards in-flight prefetch work.** `resetRouterState()` resolves
-  queued prefetches and aborts running attempts (prefetch guards observe
-  the abort between hooks), so work started before a reset cannot warm the
-  next router's routes; the next router starts with a fresh prefetch
-  concurrency budget.
-- **Test dispose restores the host location.** `dispose()` restores the
-  previous env before resetting, so the idle snapshot's location, search
-  and history state come from the restored host environment rather than
-  the test's memory env.
 - **Package declarations are NodeNext-compatible.** The library build now
   rewrites emitted declaration imports to explicit ESM specifiers, and the
   pack smoke check typechecks the testing entry from the packed tarball
@@ -76,6 +47,40 @@ All notable changes to `clear-safe-router` are documented here.
   `defaultPrefetch` (including to/from `auto`) re-resolves the strategy on
   already-mounted links without remounting; mobile viewport observation
   starts and stops reactively.
+
+## 3.6.0
+
+### Added
+
+- **New `clear-safe-router/testing` subpath.** Core-only test utilities (no
+  React or DOM imports, no effect on the main bundle): `createMemoryEnv` —
+  an in-memory `RouterEnv` with a history stack (push truncates forward
+  entries, back/forward emit popstate), a scroll position store, element
+  stubs, and visibility/online controls; `setupTestRouter` — installs the
+  env, resets state in contract order, applies `context`, registers routes,
+  and `dispose()` restores the previous env and `routerConfig`;
+  subscribe-based `waitForSnapshot` / `waitForLocation` / `waitForStatus`
+  waits; `snapshot` / `subscribe` re-exports.
+
+### Fixed
+
+- **Test waits are cancelled on disposal.** Waits started through a
+  `setupTestRouter` handle reject when the handle is disposed and release
+  their timers and subscriptions, so an earlier test's pending wait cannot
+  be satisfied by a later test's router.
+- **Headless history traversal is wired.** `setupTestRouter` subscribes to
+  the env's popstate so `back()` / `forward()` / `navigate(-1)` update the
+  snapshot in non-rendered tests. The subscription is shared with a mounted
+  `<Router>` on the same env, so each history event is handled exactly once.
+- **Reset discards in-flight prefetch work.** `resetRouterState()` resolves
+  queued prefetches and aborts running attempts (prefetch guards observe
+  the abort between hooks), so work started before a reset cannot warm the
+  next router's routes; the next router starts with a fresh prefetch
+  concurrency budget.
+- **Test dispose restores the host location.** `dispose()` restores the
+  previous env before resetting, so the idle snapshot's location, search
+  and history state come from the restored host environment rather than
+  the test's memory env.
 
 ### Documentation
 
