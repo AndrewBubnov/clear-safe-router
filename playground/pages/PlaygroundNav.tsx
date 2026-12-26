@@ -177,7 +177,7 @@ export const PlaygroundNav = ({
         }}
       >
         <ScrollArea className="pg-navbar-links" type="hover" scrollbarSize={6}>
-          <div className="pg-navbar-links-inner">
+          <div>
             <NavControlLink
               to="/playground"
               exact
