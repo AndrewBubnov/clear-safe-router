@@ -32,7 +32,27 @@ for (const width of [390, 1000]) {
 		await expect(toggle).toBeVisible();
 		await toggle.click();
 
-		await expect(nav(page).getByRole('link')).toHaveCount(15);
+		// 15 demo links across three groups + the settings footer link.
+		await expect(nav(page).getByRole('link')).toHaveCount(16);
 		await expect(page.locator('.pg-gear-link')).toBeVisible();
 	});
 }
+
+test('nested nav group collapses and expands its links', async ({ page }) => {
+	await page.goto('/playground');
+	const home = nav(page).getByRole('link', { name: 'Home', exact: true });
+	const nested = nav(page).getByRole('link', { name: 'Nested', exact: true });
+	const group = nav(page).getByRole('button', { name: 'Navigation' });
+
+	await expect(group).toHaveAttribute('aria-expanded', 'true');
+	await expect(nested).toBeVisible();
+
+	await group.click();
+	await expect(group).toHaveAttribute('aria-expanded', 'false');
+	await expect(nested).toBeHidden();
+	await expect(home).toBeVisible();
+
+	await group.click();
+	await expect(group).toHaveAttribute('aria-expanded', 'true');
+	await expect(nested).toBeVisible();
+});

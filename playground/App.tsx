@@ -1,6 +1,6 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { MantineProvider, type MantineTheme } from "@mantine/core";
+import { AppShell, MantineProvider, type MantineTheme } from "@mantine/core";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Router, useCacheSnapshot, useRouteStatus } from "clear-safe-router";
 import { PlaygroundNav } from "./pages/PlaygroundNav";
@@ -55,6 +55,7 @@ const CacheVizSlot = ({ maxSlots }: { maxSlots: number }) => {
 };
 
 const Shell = () => {
+  const [navOpened, setNavOpened] = useState(false);
   const {
     isAnimated,
     animationDuration,
@@ -63,26 +64,52 @@ const Shell = () => {
     minLoaderDuration,
     showCacheVisualizer,
   } = usePlaygroundSettings();
+
+  useEffect(() => {
+    if (!navOpened) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpened(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navOpened]);
+
   return (
-    <div className="pg-app">
-      <PlaygroundNav />
-      <main className="pg-content">
-        {showCacheVisualizer && <CacheVizSlot maxSlots={maxCacheSize} />}
-        {/* QueryClientProvider is needed by components reading the external cache (useQuery); loaders get the client via router context. */}
-        <QueryClientProvider client={queryClient}>
-          <Router
-            routes={routeTree}
-            isAnimated={isAnimated}
-            animationDuration={animationDuration}
-            maxCacheSize={maxCacheSize}
-            defaultPrefetch={defaultPrefetch}
-            defaultMinLoaderDuration={minLoaderDuration}
-            enableCacheSnapshot={showCacheVisualizer}
-            context={{ isAuthorized: false, queryClient }}
-          />
-        </QueryClientProvider>
-      </main>
-    </div>
+    <AppShell
+      className="pg-app"
+      header={{ height: 60 }}
+      navbar={{
+        width: 260,
+        breakpoint: "lg",
+        collapsed: { mobile: !navOpened },
+      }}
+      padding={0}
+      withBorder={false}
+    >
+      <PlaygroundNav
+        navOpened={navOpened}
+        onToggleNav={() => setNavOpened((open) => !open)}
+        onNavigate={() => setNavOpened(false)}
+      />
+      <AppShell.Main className="pg-main">
+        <main className="pg-content">
+          {showCacheVisualizer && <CacheVizSlot maxSlots={maxCacheSize} />}
+          {/* QueryClientProvider is needed by components reading the external cache (useQuery); loaders get the client via router context. */}
+          <QueryClientProvider client={queryClient}>
+            <Router
+              routes={routeTree}
+              isAnimated={isAnimated}
+              animationDuration={animationDuration}
+              maxCacheSize={maxCacheSize}
+              defaultPrefetch={defaultPrefetch}
+              defaultMinLoaderDuration={minLoaderDuration}
+              enableCacheSnapshot={showCacheVisualizer}
+              context={{ isAuthorized: false, queryClient }}
+            />
+          </QueryClientProvider>
+        </main>
+      </AppShell.Main>
+    </AppShell>
   );
 };
 
