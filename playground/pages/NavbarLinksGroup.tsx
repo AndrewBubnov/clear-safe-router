@@ -1,4 +1,11 @@
-import { useState, type ComponentType, type ReactNode } from "react";
+import {
+  useRef,
+  useState,
+  type ForwardRefExoticComponent,
+  type ReactNode,
+  type Ref,
+  type RefAttributes,
+} from "react";
 import {
   Box,
   Collapse,
@@ -7,7 +14,19 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 
-export type NavIcon = ComponentType<{ size?: number }>;
+export type AnimatedIconHandle = {
+  startAnimation: () => void;
+  stopAnimation: () => void;
+};
+
+export type NavIcon = ForwardRefExoticComponent<
+  {
+    size?: number;
+    color?: string;
+    isAnimated?: boolean;
+    duration?: number;
+  } & RefAttributes<AnimatedIconHandle>
+>;
 
 export const ChevronIcon = ({ opened }: { opened: boolean }) => (
   <svg
@@ -31,16 +50,18 @@ export const ChevronIcon = ({ opened }: { opened: boolean }) => (
 export const NavControlInner = ({
   icon: Icon,
   label,
+  iconRef,
   children,
 }: {
   icon: NavIcon;
   label: string;
+  iconRef?: Ref<AnimatedIconHandle>;
   children?: ReactNode;
 }) => (
   <Group justify="space-between" gap={0}>
     <Box style={{ display: "flex", alignItems: "center" }}>
       <ThemeIcon variant="light" size={30}>
-        <Icon size={18} />
+        <Icon ref={iconRef} size={18} duration={1} />
       </ThemeIcon>
       <Box ml="md">{label}</Box>
     </Box>
@@ -62,16 +83,19 @@ export const LinksGroup = ({
   children: ReactNode;
 }) => {
   const [opened, setOpened] = useState(initiallyOpened);
+  const iconRef = useRef<AnimatedIconHandle>(null);
 
   return (
     <>
       <UnstyledButton
         type="button"
         onClick={() => setOpened((value) => !value)}
+        onMouseEnter={() => iconRef.current?.startAnimation()}
+        onMouseLeave={() => iconRef.current?.stopAnimation()}
         className="pg-nav-control"
         aria-expanded={opened}
       >
-        <NavControlInner icon={icon} label={label}>
+        <NavControlInner icon={icon} label={label} iconRef={iconRef}>
           <ChevronIcon opened={opened} />
         </NavControlInner>
       </UnstyledButton>

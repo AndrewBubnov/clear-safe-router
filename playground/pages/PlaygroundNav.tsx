@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CompassIcon,
   DatabaseIcon,
@@ -17,6 +17,7 @@ import {
   ChevronIcon,
   LinksGroup,
   NavControlInner,
+  type AnimatedIconHandle,
   type NavIcon,
 } from "./NavbarLinksGroup";
 
@@ -43,14 +44,17 @@ const NavControlLink = ({
   ...props
 }: LinkProps & { icon: NavIcon; label: string }) => {
   const { navLinkAs } = usePlaygroundSettings();
+  const iconRef = useRef<AnimatedIconHandle>(null);
   return (
     <Link
       {...props}
       as={NAV_LINK_AS[navLinkAs]}
       className="pg-nav-control pg-nav-control-link"
       activeClassName={navLinkAs === "link" ? "active-link" : ""}
+      onMouseEnter={() => iconRef.current?.startAnimation()}
+      onMouseLeave={() => iconRef.current?.stopAnimation()}
     >
-      <NavControlInner icon={icon} label={label} />
+      <NavControlInner icon={icon} label={label} iconRef={iconRef} />
     </Link>
   );
 };
@@ -110,6 +114,7 @@ export const PlaygroundNav = ({
 }) => {
   const { showCacheVisualizer, setShowCacheVisualizer } =
     usePlaygroundSettings();
+  const settingsIconRef = useRef<AnimatedIconHandle>(null);
   return (
     <>
       <AppShell.Header className="pg-header">
@@ -214,9 +219,14 @@ export const PlaygroundNav = ({
           </div>
         </ScrollArea>
         <div className="pg-navbar-footer">
-          <Link to="/playground/settings" className="pg-user-button">
+          <Link
+            to="/playground/settings"
+            className="pg-user-button"
+            onMouseEnter={() => settingsIconRef.current?.startAnimation()}
+            onMouseLeave={() => settingsIconRef.current?.stopAnimation()}
+          >
             <span className="pg-user-avatar" aria-hidden="true">
-              <SettingsIcon size={18} />
+              <SettingsIcon ref={settingsIconRef} size={18} duration={1} />
             </span>
             <span className="pg-user-copy">
               <span className="pg-user-name">Settings</span>
