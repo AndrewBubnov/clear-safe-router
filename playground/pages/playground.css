@@ -722,8 +722,6 @@ root {
 
 .pg-wrap a:not(.MuiButton-root):not(.mantine-Button-root):not(.pg-active-settings-link) {
 	color: var(--text);
-	text-decoration: underline;
-	text-underline-offset: 3px;
 	transition: color ease-in-out 0.4s;
 }
 

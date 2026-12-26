@@ -9,7 +9,7 @@ import {
   SlidersHorizontalIcon,
   SunIcon,
 } from "@animateicons/react/lucide";
-import { AppShell, Burger, Group, ScrollArea } from "@mantine/core";
+import { AppShell, Burger, ScrollArea } from "@mantine/core";
 import { Link, type LinkProps } from "clear-safe-router";
 import { usePlaygroundSettings } from "./usePlaygroundSettings";
 import { NAV_LINK_AS } from "./NavLinkAs";
@@ -171,11 +171,6 @@ export const PlaygroundNav = ({
           if ((event.target as HTMLElement).closest("a")) onNavigate();
         }}
       >
-        <div className="pg-navbar-header">
-          <Group justify="space-between">
-            <span className="pg-navbar-title">Demos</span>
-          </Group>
-        </div>
         <ScrollArea className="pg-navbar-links" type="hover" scrollbarSize={6}>
           <div className="pg-navbar-links-inner">
             <NavControlLink
