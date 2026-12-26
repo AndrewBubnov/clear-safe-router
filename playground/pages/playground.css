@@ -224,8 +224,6 @@ root {
 	align-items: center;
 	gap: 18px;
 	padding: 8px 10px;
-	border: 1px solid transparent;
-	border-radius: 12px;
 	text-decoration: none;
 	transition:
 		background 0.2s ease,
