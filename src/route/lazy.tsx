@@ -2,7 +2,7 @@ import { lazy as reactLazy, type ComponentType } from 'react';
 import { LAZY_MARKER } from '../core/constants';
 import type { LazyComponent } from '../types';
 
-const lazyCache = new WeakMap<LazyComponent, ComponentType<any>>();
+const lazyCache = new WeakMap<LazyComponent, ComponentType>();
 const lazyResolvedFlags = new WeakMap<LazyComponent, boolean>();
 const lazyResolvedListeners = new Set<() => void>();
 
@@ -23,14 +23,14 @@ export const isLazyResolved = (definition: LazyComponent): boolean =>
 /** Resolves a plain component, a `lazy()` definition, or a wrapped component
  * (React.memo / forwardRef / React.lazy — objects carrying `$$typeof`) into a
  * renderable component. */
-export const resolveComponent = (component: unknown): ComponentType<any> | null => {
+export const resolveComponent = <P extends object = Record<string, never>>(component: unknown): ComponentType<P> | null => {
   if (!component) return null;
-  if (typeof component === 'function') return component as ComponentType;
+  if (typeof component === 'function') return component as ComponentType<P>;
   if (typeof component === 'object' && LAZY_MARKER in component) {
     const definition = component as LazyComponent;
-    let resolved: ComponentType<any> | undefined = lazyCache.get(definition);
+    let resolved: ComponentType | undefined = lazyCache.get(definition);
     if (!resolved) {
-      resolved = reactLazy<ComponentType<any>>(() =>
+      resolved = reactLazy<ComponentType>(() =>
         definition
           .importFn()
           .then(module => {
@@ -63,15 +63,15 @@ export const resolveComponent = (component: unknown): ComponentType<any> | null 
       );
       lazyCache.set(definition, resolved);
     }
-    return resolved;
+    return resolved as ComponentType<P>;
   }
   if (typeof component === 'object' && typeof (component as { $$typeof?: unknown }).$$typeof === 'symbol') {
     // memo(...) / forwardRef(...) / React.lazy(...) are valid element types as-is.
     // One special case: memo() wrapping one of OUR lazy() definitions — the inner
     // definition is not a React element type, so resolve it recursively.
     const memoType = (component as { type?: unknown }).type;
-    if (memoType && typeof memoType === 'object' && LAZY_MARKER in memoType) return resolveComponent(memoType);
-    return component as ComponentType;
+    if (memoType && typeof memoType === 'object' && LAZY_MARKER in memoType) return resolveComponent<P>(memoType);
+    return component as ComponentType<P>;
   }
   return null;
 };

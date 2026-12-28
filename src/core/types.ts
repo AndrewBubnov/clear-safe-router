@@ -40,6 +40,13 @@ export type SearchSchema<Output = unknown> = {
   parse: (raw: RawSearchParams) => Output;
   serialize: (value: Output) => WritableSearch;
 };
+/** Existential shape for `validateSearch` on heterogeneous route options:
+ * `parse` return is covariant (`unknown`) and `serialize` input is contravariant
+ * (`never`), so any concrete `SearchSchema<Output>` is assignable without `any`. */
+type ErasedSearchSchema = {
+  parse: (raw: RawSearchParams) => unknown;
+  serialize: (value: never) => WritableSearch;
+};
 /** Extracts a route's guaranteed-shape read type from its options: the schema's
  * `parse` return type when a schema is declared, the raw string record when it
  * is not. */
@@ -93,7 +100,7 @@ export type RouteLogicOptions<P extends Record<string, string> = Record<string, 
    * and `Link`'s `search` prop derive their types from; the loader keeps
    * receiving the raw string record (parse your own object in the loader, like
    * TanStack does). A `parse` throw is a route error. */
-  validateSearch?: SearchSchema<any>;
+  validateSearch?: ErasedSearchSchema;
   loader?: (args: LoaderArgs<P>) => unknown | Promise<unknown>;
   beforeLoad?: (args: BeforeLoadArgs<P>) => void | Promise<void>;
   afterLoad?: (args: Omit<RouteHookArgs<P>, 'redirect' | 'setContext'>) => void | Promise<void>;
@@ -211,7 +218,7 @@ export type StrictParams<Id extends RouteId> = keyof ParamsFor<Id> extends never
 /** Explicit "does this route declare a schema" check. Deliberately NOT
  * `SearchOfOptions<…> extends SearchParams`: a schema whose Output is
  * structurally a string record must still be treated as a schema. */
-export type HasSearchSchema<Options> = Options extends { validateSearch: SearchSchema<any> } ? true : false;
+export type HasSearchSchema<Options> = Options extends { validateSearch: ErasedSearchSchema } ? true : false;
 /** What a caller may pass as `search` when navigating to `Id`. Without a
  * schema: permissive (anything `formatSearch` eats). With a schema: the
  * schema's Partial read type — wrong member types are compile errors —

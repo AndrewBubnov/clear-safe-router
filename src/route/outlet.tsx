@@ -5,7 +5,7 @@ import { routeKey } from '../core/state';
 import { snapshot } from '../core/state';
 import { LAZY_MARKER } from '../core/constants';
 import { isLazyResolved, onLazyResolved, resolveComponent } from './lazy';
-import type { LazyComponent } from '../types';
+import type { ErrorFallbackProps, LazyComponent } from '../types';
 import { routerConfig } from '../core/config';
 import { DefaultsContext, MatchIndex } from './context';
 import type { RouterSnapshot } from '../core/types';
@@ -141,7 +141,7 @@ export const RouteOutlet = ({ index }: { index: number }) => {
   const content: ReactNode = useMemo(() => {
     if (!match || !route) return null;
     if (error) {
-      const ErrorView = resolveComponent(route.options.errorFallback) ?? resolveComponent(defaults.errorFallback);
+      const ErrorView = resolveComponent<ErrorFallbackProps>(route.options.errorFallback) ?? resolveComponent<ErrorFallbackProps>(defaults.errorFallback);
       return ErrorView ? <Suspense fallback={pendingNode}><ErrorView error={error} invalidate={() => routerRuntime.invalidate()} /></Suspense> : <p role="alert">{error.message}</p>;
     }
     if (pending) return pendingNode;

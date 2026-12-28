@@ -907,7 +907,7 @@ export const updateRouteSearch = (
   const raw = rawSearchParams(snapshot().location.search);
   let current: Record<string, unknown>;
   try {
-    current = schema ? schema.parse(raw) : raw;
+    current = schema ? (schema.parse(raw) as Record<string, unknown>) : raw;
   } catch (error) {
     if (!schema) throw error;
     // Recovery path: merge over the defaults (memoized) instead of throwing.
@@ -922,7 +922,7 @@ export const updateRouteSearch = (
     ...current,
     ...input,
   } as Record<string, string | number | boolean | null | undefined>;
-  const search = schema ? schema.serialize(merged) : merged;
+  const search = schema ? schema.serialize(merged as never) : merged;
   // Keys the schema doesn't read (`utm=…`, params owned by sibling routes)
   // ride along untouched: `setSearch` changes what it is given, not the rest
   // of the URL. A key is schema-owned when parse produced it — even if
