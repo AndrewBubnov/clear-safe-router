@@ -3,7 +3,7 @@
  * this file re-exports them and adds the view layer: route component/layout/
  * fallback fields, `Link` element props and the `Router` props.
  */
-import type { AnchorHTMLAttributes, ComponentType, CSSProperties, ReactElement, ReactNode, Ref } from 'react';
+import type { AnchorHTMLAttributes, ComponentType, CSSProperties, MouseEventHandler, ReactElement, ReactNode, Ref } from 'react';
 import {
   type DefaultPrefetch,
   type NavigateOptions,
@@ -209,14 +209,17 @@ export type RouteApi<Id extends RouteId = RouteId> = {
 // `useSearch` is as typed as its schema, so the structural node type only
 // promises "something readable/writable", not the exact shape.
 export type RouteNode = Omit<FileRouteDefinition, 'options' | 'useSearch' | 'setSearch' | 'read'> & {
-  options: FileRouteOptions<any>;
+  // Contravariant param erasure: every route's `FileRouteOptions<ParamsFor<Id>>`
+  // is assignable here without leaking `any` (callers reading `RouteNode` cannot
+  // invoke param-typed hooks with unvalidated params).
+  options: FileRouteOptions<never>;
   path: string;
   children: RouteNode[];
   useSearch(): unknown;
-  // The internal erased shape: `prev` is `any` so every route's typed
-  // functional form stays assignable here (the public signatures on
-  // FileRouteDefinition/RouteApi carry the precise types).
-  setSearch(input: Record<string, unknown> | ((prev: any) => Record<string, unknown>)): void;
+  // Contravariant erasure: `prev` is `never` so every route's typed functional
+  // updater stays assignable here (the public signatures on FileRouteDefinition
+  // and RouteApi carry the precise schema types).
+  setSearch(input: Record<string, unknown> | ((prev: never) => Record<string, unknown>)): void;
   /** Permissive read: concrete nodes return schema-typed search/data, the
    * structural node type only promises the shape (same policy as the
    * permissive `useSearch` above). */
@@ -272,11 +275,9 @@ export type ElementProps<T extends HTMLElement = HTMLElement> = {
   'download'?: string | boolean;
   'className'?: string;
   'style'?: CSSProperties;
-  // Deliberately loose: Link's handlers must be forwardable to arbitrary host elements
-  // and third-party components (Mantine Button component="a", MUI Button, etc.).
-  onClick: (event: any) => void;
-  onMouseEnter: (event: any) => void;
-  onMouseLeave: (event: any) => void;
+  onClick: MouseEventHandler<T>;
+  onMouseEnter: MouseEventHandler<T>;
+  onMouseLeave: MouseEventHandler<T>;
   'children'?: ReactNode;
   'aria-current'?: 'page';
   'aria-busy'?: boolean;
@@ -285,7 +286,7 @@ export type ElementProps<T extends HTMLElement = HTMLElement> = {
 export type LinkState = { isActive: boolean; isPending: boolean };
 /** Everything a Link needs regardless of how the target is given — one flat
  * object so both destination branches below are FULL prop types. */
-type LinkCore = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'style' | 'className'> & Omit<NavigateOptions, 'search'> & {
+type LinkCore<El extends HTMLElement = HTMLAnchorElement> = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'style' | 'className'> & Omit<NavigateOptions, 'search'> & {
   prefetch?: DefaultPrefetch;
   hoverPrefetchDelay?: number;
   className?: string | ((state: LinkState) => string);
@@ -294,23 +295,23 @@ type LinkCore = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'
   style?: CSSProperties | ((state: LinkState) => CSSProperties);
   beforeNavigate?(): Promise<void>;
   exact?: boolean;
-  as?: (props: ElementProps<any>, state: LinkState) => ReactElement;
+  as?: (props: ElementProps<El>, state: LinkState) => ReactElement;
 };
 /** A mapped union of FULL prop types (not an intersection): each allowed `to`
  * is its own member, so a wrong target errors on the exact member — missing
  * param, excess param, wrong search key — instead of hiding behind the anchor
  * props intersection. */
-type TypedLinkProps<To extends RouteId> = {
-  [K in To]: LinkCore & { to: K } & StrictParams<K> & { search?: DestinationSearchInput<K> };
+type TypedLinkProps<To extends RouteId, El extends HTMLElement = HTMLAnchorElement> = {
+  [K in To]: LinkCore<El> & { to: K } & StrictParams<K> & { search?: DestinationSearchInput<K> };
 }[To];
 export type NonRoot<Id> = Id extends '__root__' ? never : Id;
-export type LinkProps<To extends RouteId = NonRoot<RouteId>> =
-  | TypedLinkProps<To>
-  | (LinkCore & {
+export type LinkProps<To extends RouteId = NonRoot<RouteId>, El extends HTMLElement = HTMLAnchorElement> =
+  | TypedLinkProps<To, El>
+  | (LinkCore<El> & {
       toRaw: string;
       to?: undefined;
       params?: Record<string, string | number>;
       search?: string | Record<string, string | number | boolean | null | undefined>;
     });
 /** Kept as an alias for destination-only contexts (runtime helpers). */
-export type LinkDestination<To extends RouteId = NonRoot<RouteId>> = LinkProps<To>;
+export type LinkDestination<To extends RouteId = NonRoot<RouteId>, El extends HTMLElement = HTMLAnchorElement> = LinkProps<To, El>;

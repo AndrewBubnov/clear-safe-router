@@ -11,7 +11,7 @@ const isMobile = () => getRouterEnv().isSmallTouchDevice();
 
 /** Generic over the target id: a literal `to` narrows `params`/`search` to that
  * one route's shapes, so a bad target errors on the exact member. */
-export const Link = <To extends RouteId = NonRoot<RouteId>>(props: LinkProps<To>) => {
+export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLElement = HTMLAnchorElement>(props: LinkProps<To, El>) => {
   const {
     to, toRaw, params, search, state, replace, onClick: onClickProp, onMouseEnter: onMouseEnterProp, onMouseLeave: onMouseLeaveProp, target, download,
     children, className: classNameInput, activeClassName = 'active', pendingClassName = 'pending', style: styleInput,

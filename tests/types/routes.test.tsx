@@ -1,4 +1,4 @@
-import { getRoute, Link, useInvalidate, useNavigate } from '../../src';
+import { getRoute, Link, useInvalidate, useNavigate, type ElementProps, type LinkState } from '../../src';
 import { Route as CatchAllRoute } from '../../playground/routes/$';
 import { Route as SearchRoute, type TableFilters } from '../../playground/routes/playground/search';
 import { Route as ProductRoute } from '../../playground/routes/playground/cache/product/$productId';
@@ -169,4 +169,15 @@ const allWithToIsRejected = () => invalidate({ all: true, to: '/playground/setti
 // @ts-expect-error a raw location cannot be combined with a raw destination
 const locationWithToRawIsRejected = () => useNavigate()({ pathname: '/a', toRaw: '/b' });
 
-void [narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validLocationNavigate, apiRead, apiReadParams, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink, locationWithToRawIsRejected, bareIndexIdIsCanonical, bareIndexData, slashedNonIndexApi];
+// Custom `as` renderers infer the element type from ElementProps<El>, while
+// unannotated inline renderers default to HTMLAnchorElement.
+const CustomButton = ({ children, ...rest }: ElementProps<HTMLButtonElement>, { isActive }: LinkState) => (
+  <button {...rest} data-active={isActive}>{children}</button>
+);
+const validAsButton = <Link to="/playground/settings" as={CustomButton}>Open</Link>;
+const validAsAnchorInline = <Link to="/playground/settings" as={(props) => <a {...props} />}>Open</Link>;
+const validAsAnchorTyped = <Link to="/playground/settings" as={(props: ElementProps<HTMLAnchorElement>) => <a {...props} />}>Open</Link>;
+// @ts-expect-error button props do not accept an anchor-only ref mismatch
+const invalidAsMismatch = <Link to="/playground/settings" as={(props: ElementProps<HTMLButtonElement>) => <a {...props} />}>Open</Link>;
+
+void [validAsButton, validAsAnchorInline, validAsAnchorTyped, invalidAsMismatch, narrowActionOptions, narrowActionLoaderData, validAllTarget, validMixedArray, validAllInArray, allMustBeLiteralTrue, allMustBeTrueNotFalse, randomObjectIsNotATarget, emptyObjectIsNotATarget, allWithToIsRejected, validStatic, validDynamic, validCatchAll, validRaw, validRawWithOptions, validLocationNavigate, apiRead, apiReadParams, validNavigate, validRawNavigate, validRawObjectNavigate, paramsAreTyped, catchAllParamsAreTyped, loaderDataIsTyped, loaderDataWrongField, validRoot, unknownRoute, missingParam, wrongParam, missingCatchAllParam, extraStaticParam, unknownNavigation, missingNavigateParam, apiParamsAreTyped, apiParamsTypedInline, apiProductParam, apiLoaderData, apiLoaderDataWrongField, apiErrors, apiStaticRoute, unknownApiRoute, apiWrongParam, apiParamsWrongShape, searchTyped, brandIsTyped, searchWrongField, typedSearchLink, rawSearchLink, wrongSearchLink, typedSearchNavigate, freeFormSearchLink, identitySchemaLink, identitySchemaWrong, rangeSchemaLink, locationWithToRawIsRejected, bareIndexIdIsCanonical, bareIndexData, slashedNonIndexApi];

@@ -232,7 +232,7 @@ const checkRevalidationChain = async (
     hooks.push({ hook: routerConfig.defaultBeforeLoad, match: leaf });
   for (const match of matches)
     if (match.route.options.beforeLoad)
-      hooks.push({ hook: match.route.options.beforeLoad, match });
+      hooks.push({ hook: match.route.options.beforeLoad as BeforeLoadHook, match });
   for (const { hook, match } of hooks) {
     if (signal.aborted) return { ok: true };
     const guard = new AbortController();
@@ -1008,7 +1008,9 @@ export const submitRouteAction = async (
   if (!match?.route.options.actions)
     throw new Error("No actions are defined for the active route");
   const args = {
-    params: match.params,
+    // RouteNode erases `params` to `never` for variance; at runtime `match.params`
+    // comes from matching this route's own pattern.
+    params: match.params as never,
     search: Object.fromEntries(new URLSearchParams(active.location.search)),
     urlSearchParams: new URLSearchParams(active.location.search),
     context: contextStore.getState(),

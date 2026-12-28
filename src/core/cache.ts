@@ -196,7 +196,9 @@ export const runLoader = (
     attempts++;
     try {
       const value = await loader({
-        params: match.params,
+        // RouteNode erases `params` to `never` for variance; at runtime `match.params`
+        // comes from matching this route's own pattern.
+        params: match.params as never,
         search: Object.fromEntries(new URLSearchParams(location.search)),
         urlSearchParams: new URLSearchParams(location.search),
         context: contextOverride ?? contextStore.getState(),

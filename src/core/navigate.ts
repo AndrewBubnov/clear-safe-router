@@ -206,7 +206,7 @@ export const loadLocation = async (
       const hooks: { hook: BeforeLoadHook; match: RouteMatch }[] = [];
       if (routerConfig.defaultBeforeLoad) hooks.push({ hook: routerConfig.defaultBeforeLoad, match: leaf });
       for (const match of matches)
-        if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad, match });
+        if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad as BeforeLoadHook, match });
       for (const { hook, match } of hooks) {
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
         let redirected: RouterLocation | undefined;
@@ -404,7 +404,7 @@ export const loadLocation = async (
     if (afterLoadLeaf) {
       const hooks: AfterLoadHook[] = [];
       if (afterLoadLeaf.route.options.afterLoad)
-        hooks.push(afterLoadLeaf.route.options.afterLoad);
+        hooks.push(afterLoadLeaf.route.options.afterLoad as AfterLoadHook);
       if (routerConfig.defaultAfterLoad)
         hooks.push(routerConfig.defaultAfterLoad);
       for (const hook of hooks) {
@@ -489,7 +489,7 @@ export const guardsAllowPrefetch = async (
   const hooks: { hook: BeforeLoadHook; params: Record<string, string> }[] = [];
   if (routerConfig.defaultBeforeLoad) hooks.push({ hook: routerConfig.defaultBeforeLoad, params: leaf.params });
   for (const match of matches)
-    if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad, params: match.params });
+    if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad as BeforeLoadHook, params: match.params });
   // The whole chain (guard → loader) shares this local context; the global store
   // is never written.
   let localContext: Record<string, unknown> = { ...contextStore.getState() };

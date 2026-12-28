@@ -3,7 +3,6 @@ import type {
   Retry,
   RouteLogicOptions,
   RouteMatch,
-  RouteNode,
   ScrollRestorationBehavior,
 } from "./types";
 
@@ -35,8 +34,8 @@ export const routerConfig = {
   /** Adapter hook: the core reports prefetches; the view layer warms its own
    * code-split chunks (the core does not know about components). */
   onPrefetch: undefined as ((matches: RouteMatch[]) => void) | undefined,
-  defaultBeforeLoad: undefined as RouteNode["options"]["beforeLoad"],
-  defaultAfterLoad: undefined as RouteNode["options"]["afterLoad"],
+  defaultBeforeLoad: undefined as RouteLogicOptions["beforeLoad"],
+  defaultAfterLoad: undefined as RouteLogicOptions["afterLoad"],
 };
 const prefetchListeners = new Set<() => void>();
 export const subscribeToDefaultPrefetch = (listener: () => void) => {

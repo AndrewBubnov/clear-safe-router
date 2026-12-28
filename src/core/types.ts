@@ -132,7 +132,7 @@ export type LazyModule = { readonly [LAZY_MARKER]: true; importFn: () => Promise
 /** The core's view of a route node: identity, own path, children and logic options.
  * The index signature admits adapter view fields (component, layout, fallbacks)
  * without the core typing them. */
-export type RouteNode = { id: string; options: RouteLogicOptions<any> & { [viewField: string]: unknown }; path: string; children: RouteNode[] };
+export type RouteNode = { id: string; options: RouteLogicOptions<never> & { [viewField: string]: unknown }; path: string; children: RouteNode[] };
 /** Generic over the route node so the adapter can instantiate with its own
  * richer RouteNode (view fields + hooks) without casts at every call site. */
 export type RouteMatch<R extends RouteNode = RouteNode> = { route: R; params: Record<string, string> };

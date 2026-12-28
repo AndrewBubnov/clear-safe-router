@@ -27,7 +27,9 @@ export const useDocumentTitle = (state: RouterSnapshot, defaultTitle?: string) =
         ? defaultTitle
         : typeof option === "function"
           ? option({
-              params: titled!.params,
+              // `RouteNode.options` erases `params` to `never` for variance; at
+              // runtime `titled.params` comes from matching this route's pattern.
+              params: titled!.params as never,
               search: Object.fromEntries(new URLSearchParams(state.location.search)),
               urlSearchParams: new URLSearchParams(state.location.search),
               context: contextStore.getState(),
