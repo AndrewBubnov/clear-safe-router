@@ -2,6 +2,32 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## 3.6.2
+
+### Changed
+
+- **Eliminated all explicit `any` types across `src/`.** Replaced the
+  remaining `any` annotations in `src/types.ts`, `src/core/types.ts`, and
+  `src/route/lazy.tsx` with sound types while keeping the public API
+  compatible:
+  - `RouteNode.options` now erases route params to `never`
+    (`FileRouteOptions<never>` / `RouteLogicOptions<never>`), and
+    `RouteNode.setSearch` erases `prev` to `never`. `defaultBeforeLoad` /
+    `defaultAfterLoad` stay typed with default `Record<string, string>` params.
+  - `ElementProps` event handlers (`onClick`, `onMouseEnter`, `onMouseLeave`)
+    now use `MouseEventHandler<T>`.
+  - `Link`, `LinkProps`, `TypedLinkProps`, `LinkCore`, and `LinkDestination`
+    add an optional `El extends HTMLElement = HTMLAnchorElement` parameter so
+    custom `as` renderers infer their exact element type instead of falling
+    back to `ElementProps<any>`.
+  - `RouteLogicOptions.validateSearch` and `HasSearchSchema` replace
+    `SearchSchema<any>` with an existential `ErasedSearchSchema` (covariant
+    `parse` return `unknown`, contravariant `serialize` input `never`).
+  - `resolveComponent` is now generic over component props
+    (`<P extends object = Record<string, never>>`), `lazyCache`/`reactLazy`
+    use `ComponentType`, and `Outlet` resolves error fallbacks with
+    `ErrorFallbackProps`.
+
 ## 3.6.1
 
 ### Fixed
