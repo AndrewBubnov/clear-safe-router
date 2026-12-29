@@ -2,6 +2,77 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
+## Unreleased
+
+### Added
+
+- **Injectable `env` prop for `<Router>`.** `<Router>` now accepts an optional
+  `env?: RouterEnv` prop (re-exported from the root entry alongside
+  `createMemoryEnv` in `clear-safe-router/testing`). The injected environment
+  is installed in a layout effect before popstate subscription and initial
+  navigation, restored to the previous env on unmount if still active, and
+  re-subscribed when the prop changes — so tests and embedded hosts can run a
+  mounted `<Router>` without touching `window.location`.
+- **Per-failure retry predicate (`shouldRetry`).** The object form of `Retry`
+  now accepts `shouldRetry?: (error: Error, attempt: number) => boolean`.
+  Returning `false` — or throwing from the predicate — stops retrying that
+  failure immediately (for example, skipping retries on 401/403/404).
+
+### Fixed
+
+- **Non-`Error` loader throws are normalized.** `runLoader` normalizes thrown
+  values via `toError(error)`, so falsy throws (`false`, `null`, `''`) and
+  other non-`Error` rejections arrive as `Error` instances in both
+  `shouldRetry` and callers (real `Error` instances pass through by identity).
+- **Bounded scroll storage and allocation-free LRU eviction.** `scrollMap` now
+  refreshes recency on update and evicts oldest entries past
+  `routerConfig.maxCacheSize`. Cache eviction computes `activeKeys` once and
+  iterates `cache.keys()` directly instead of materializing `[...cache.keys()]`.
+- **Wildcard catch-all invalidation.** `matchesPathSegments` and `invalidate()`
+  now treat a trailing `*` segment as a subtree wildcard pattern, so
+  `invalidate('/files/*')` revalidates matching cached catch-all entries
+  without force-fetching the literal wildcard path.
+- **`invalidate()` preserves active `location.state`.** Revalidating the
+  active URL reuses the saved `snapshot().location` instead of rebuilding a
+  stateless `{ pathname, search }`, so refresh guards and loaders keep
+  `location.state` and `prevLocation`.
+- **`invalidate()` keeps cache entries and pauses GC instead of deleting
+  them.** Starting a refresh pauses the GC timer and demotes freshness
+  immediately (`staleTime = 0`, `prefetchedUntil = undefined`), so concurrent
+  navigations cannot serve invalidated data as fresh, GC ownership stays
+  intact, failed active refreshes remain in place for `staleOnly`
+  focus/reconnect retries, and inactive entries re-arm GC on error, abort, or
+  supersede.
+- **Late invalidations cannot undo a newer guard denial.** Background
+  snapshot, error, and redirect publishes from `revalidateLocations` are bound
+  to the `navigationSeqRef` captured at start. When `beforeLoad` or schema
+  validation denies during invalidation, cached entries from the denied match
+  downward are deleted while parent layout caches stay intact.
+- **Blockers evaluate against the candidate destination.** The topmost
+  mounted `useBlocker` registers its predicate in core (transferring ownership
+  on unmount) and runs on every navigation attempt and `popstate` with the
+  candidate `nextLocation`, so destination-based allow/block rules work.
+- **Confirmed blocked navigations preserve `replace` and replay Back/Forward.**
+  `processBlockedTarget()` keeps the `replace` mode and threads `bypassBlocker`
+  through guard redirects so confirmed navigations never turn into pushes or
+  re-block on redirect. Blocked Back/Forward traversals store their original
+  `delta` and replay `env.go(delta)` (falling back to `back()`/`forward()`),
+  awaiting the resulting `popstate` without pushing a duplicate history entry.
+- **`createMemoryEnv.go(delta)` clamps to stack bounds.** Out-of-bounds deltas
+  now clamp to `[0, entries.length - 1]` and notify popstate listeners only
+  when the index actually changes, matching `clear-react-router`'s memory
+  history semantics.
+- **`Link` prefetch preserves navigation `state`.** `RouterRuntime.prefetch`
+  and `runPrefetch` accept `{ toRaw, state }`, `{ pathname, search, state }`,
+  and optional `state` on `{ to, params }`. `Link` forwards `state` across
+  `render`, `viewport`, and `hover` strategies via a ref so inline state
+  objects do not re-trigger prefetch effects.
+- **Action hooks wait for all in-flight runs and ignore stale completions.**
+  `useRouteActionState` and `useSubmitAction` track active runs so
+  `isPending`/`isSubmitting` stay `true` until every run settles. In
+  `useSubmitAction`, stale completions no longer fire `onSuccess`/`onError` or
+  trigger `form.reset()`.
+
 ## 3.6.2
 
 ### Changed
