@@ -11,7 +11,7 @@ import {
   useRouterSnapshot,
 } from "./runtime";
 import type { RouterProps } from "./types";
-import { getRouterEnv } from "./core/env";
+import { getRouterEnv, setRouterEnv } from "./core/env";
 import { subscribeToPopState } from "./core/actions";
 import { routerConfig } from "./core/config";
 import { useDocumentTitle } from "./use-document-title";
@@ -46,10 +46,22 @@ export const Router = ({
   revalidateOnFocus,
   revalidateOnReconnect,
   context,
+  env,
   defaultTitle,
   enableCacheSnapshot,
 }: RouterProps) => {
   const state = useRouterSnapshot();
+  // Install an injected platform env before passive effects subscribe to
+  // popstate or run the initial navigation, and restore the previous env on
+  // unmount so a disposed embedded/test Router cannot swallow later navigations.
+  useLayoutEffect(() => {
+    if (!env) return;
+    const previousEnv = getRouterEnv();
+    setRouterEnv(env);
+    return () => {
+      if (getRouterEnv() === env) setRouterEnv(previousEnv);
+    };
+  }, [env]);
   // Router configuration is applied in effects (never during render). The config
   // effect is declared before the navigation effect so routes are registered first.
   useEffect(() => {
@@ -106,10 +118,10 @@ export const Router = ({
   }, [enableCacheSnapshot]);
   useEffect(() => {
     if (context) mergeContext(context);
-    const env = getRouterEnv();
-    const offPopState = subscribeToPopState(env);
+    const activeEnv = env ?? getRouterEnv();
+    const offPopState = subscribeToPopState(activeEnv);
     const stopRevalidation = setupRevalidation();
-    void routerRuntime.navigate(env.currentLocation());
+    void routerRuntime.navigate(activeEnv.currentLocation());
     return () => {
       offPopState();
       stopRevalidation();
@@ -117,7 +129,7 @@ export const Router = ({
       // its loaders commit (snapshot + history push) after unmount.
       cancelInFlight();
     };
-  }, [routes]);
+  }, [routes, env]);
   // Re-merge when the context prop object changes after mount.
   useEffect(() => {
     if (context) mergeContext(context);

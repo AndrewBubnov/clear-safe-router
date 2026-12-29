@@ -28,6 +28,9 @@ import {
   type TypedRouterRouteMap,
 } from './core/types';
 import { LAZY_MARKER } from './core/constants';
+import type { RouterEnv } from './core/env';
+
+export type { RouterEnv };
 
 export type {
   BlockerState,
@@ -262,6 +265,10 @@ export type RouterProps = {
   revalidateOnFocus?: boolean;
   revalidateOnReconnect?: boolean;
   context?: Record<string, unknown>;
+  /** Optional platform seam override (e.g. `createMemoryEnv()` for tests or
+   * embedded hosts where the URL bar must not move). Installed before the
+   * initial navigation and restored on unmount. */
+  env?: RouterEnv;
   /** Title applied when no matched route declares one. Routes with a `title`
    * option override it on their commits; absent both, the title is left as is. */
   defaultTitle?: string;

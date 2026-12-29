@@ -92,8 +92,9 @@ export const createMemoryEnv = (
     };
   };
   const go = (delta: number) => {
-    const next = index + delta;
-    if (!Number.isInteger(next) || next < 0 || next >= entries.length || next === index) return;
+    if (!Number.isInteger(delta)) return;
+    const next = Math.min(entries.length - 1, Math.max(0, index + delta));
+    if (next === index) return;
     index = next;
     logArr.push(delta < 0 ? 'back' : 'forward');
     notify(popListeners);
