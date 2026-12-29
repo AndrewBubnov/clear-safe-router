@@ -305,6 +305,17 @@ export const clearCacheAndFlights = () => {
   cache.clear();
   flights.clear();
 };
+export const pauseGc = (entry?: CacheEntry) => {
+  if (!entry) return;
+  cancelGc(entry);
+};
+export const syncEntryGc = (key: string, entry: CacheEntry) => {
+  if (!entry.gcTime) return;
+  const { matches, location: activeLocation } = snapshot();
+  if (matches.some((active) => routeKey(active.route, activeLocation) === key))
+    cancelGc(entry);
+  else armGc(key, entry);
+};
 export const scheduleGc = (matches: RouteMatch[], location: RouterLocation) => {
   const activeKeys = new Set(
     matches.map((match) => routeKey(match.route, location)),

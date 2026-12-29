@@ -224,6 +224,11 @@ export const parseCacheKey = (key: string) => { const separator = key.indexOf('|
 export const splitUrl = (url: string) => { const index = url.indexOf('?'); return index === -1 ? { pathname: url, search: '' } : { pathname: url.slice(0, index), search: url.slice(index) }; };
 export const isParamSegment = (part: string) => part.startsWith(':') || part.startsWith('$') || /^\[[^\]]+\]$/.test(part);
 export const matchesPathSegments = (expected: string[], actual: string[], exact: boolean) => {
+  if (expected.length > 0 && expected[expected.length - 1] === '*') {
+    const prefix = expected.slice(0, -1);
+    if (actual.length < prefix.length) return false;
+    return prefix.every((part, index) => isParamSegment(part) || part === actual[index]);
+  }
   if (exact ? actual.length !== expected.length : actual.length < expected.length) return false;
   return expected.every((part, index) => isParamSegment(part) || part === actual[index]);
 };

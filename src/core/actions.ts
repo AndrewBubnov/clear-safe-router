@@ -35,7 +35,9 @@ import {
 import {
   emit as emitSnapshot,
   isCacheFresh,
+  pauseGc,
   runLoader,
+  syncEntryGc,
   clearCacheAndFlights,
   SUPERSEDED,
 } from "./cache";
@@ -305,10 +307,21 @@ const revalidateLocations = async (
   allowUncachedRun = false,
 ): Promise<InvalidateResult[]> => {
   const { signal } = routerLifetime;
+  const startSeq = navigationSeqRef.current;
   const results: InvalidateResult[] = [];
   const seen = new Set<string>();
   for (const location of locations.values()) {
-    const matches = matchRoutes(location.pathname, location, routesRef.current);
+    const activeLocation = snapshot().location;
+    // Reuse the saved active location so refresh guards and loaders keep
+    // `location.state` (and `prevLocation`) instead of dropping them.
+    const effectiveLocation = isSameLocation(location, activeLocation)
+      ? activeLocation
+      : location;
+    const matches = matchRoutes(
+      effectiveLocation.pathname,
+      effectiveLocation,
+      routesRef.current,
+    );
     const leaf = matches.at(-1);
     if (!leaf) continue;
     // Revalidate the whole matched chain (parent layouts first, leaf last): a
@@ -344,7 +357,7 @@ const revalidateLocations = async (
       if (!shouldRun) continue;
       if (!checked && needsRevalidationCheck(matches)) {
         checked = true;
-        const check = await checkRevalidationChain(matches, location, signal);
+        const check = await checkRevalidationChain(matches, effectiveLocation, signal);
         if (signal.aborted) return results;
         if (!check.ok) {
           results.push({
@@ -352,11 +365,23 @@ const revalidateLocations = async (
             data: null,
             error: check.error,
           });
+          if (!("redirect" in check)) {
+            const denyIndex = matches.indexOf(check.match);
+            const deniedMatches =
+              denyIndex >= 0 ? matches.slice(denyIndex) : [check.match];
+            for (const matched of deniedMatches) {
+              const matchedKey = routeKey(matched.route, effectiveLocation);
+              const cachedEntry = cache.get(matchedKey);
+              if (cachedEntry?.timer) clearTimeout(cachedEntry.timer);
+              cache.delete(matchedKey);
+            }
+          }
+          const canPublish =
+            startSeq === navigationSeqRef.current &&
+            snapshot().status !== "pending" &&
+            isSameLocation(location, snapshot().location);
           if ("redirect" in check) {
-            if (
-              snapshot().status !== "pending" &&
-              isSameLocation(location, snapshot().location)
-            )
+            if (canPublish)
               await loadLocation(check.redirect, {
                 replace: true,
                 prevLocation: {
@@ -364,10 +389,7 @@ const revalidateLocations = async (
                   search: location.search,
                 },
               });
-          } else if (
-            snapshot().status !== "pending" &&
-            isSameLocation(location, snapshot().location)
-          ) {
+          } else if (canPublish) {
             if (check.source === "beforeLoad")
               beforeLoadErrors.set(check.match.route.id, check.error);
             else loaderErrors.set(check.match.route.id, check.error);
@@ -389,8 +411,16 @@ const revalidateLocations = async (
         if (pendingRun) {
           value = await pendingRun;
         } else {
-          if (entry?.timer) clearTimeout(entry.timer);
-          cache.delete(key);
+          // Keep the entry in cache while the refresh is in flight (pausing its
+          // GC timer and demoting freshness immediately): concurrent navigations
+          // will not serve the invalidated value as fresh, GC ownership stays
+          // intact, and a failed active refresh remains in place for `staleOnly`
+          // focus/reconnect retries.
+          pauseGc(entry);
+          if (entry) {
+            entry.staleTime = 0;
+            entry.prefetchedUntil = undefined;
+          }
           const flight = flights.get(key);
           if (
             flight &&
@@ -405,10 +435,13 @@ const revalidateLocations = async (
             // so invalidation joins that single flight instead.
             if (flight && !flight.signal.aborted)
               await flight.promise.catch(() => {});
-            if (signal.aborted) return results;
+            if (signal.aborted) {
+              if (entry && cache.get(key) === entry) syncEntryGc(key, entry);
+              return results;
+            }
             const started = runLoader(
               match,
-              location,
+              effectiveLocation,
               new AbortController().signal,
               true,
               "invalidate",
@@ -417,7 +450,10 @@ const revalidateLocations = async (
             value = await started;
           }
         }
-        if (signal.aborted) return results;
+        if (signal.aborted) {
+          if (entry && cache.get(key) === entry) syncEntryGc(key, entry);
+          return results;
+        }
         // A superseded run means a newer load owns this key (a navigation
         // aborting this invalidate's in-flight flight): publishing its
         // resolution would clobber the newer owner's fresher result. This is
@@ -425,7 +461,10 @@ const revalidateLocations = async (
         // `undefined` in the live data map while the navigation was still
         // pending, mounting the section layout without its data and crashing
         // the app.
-        if (value === SUPERSEDED) continue;
+        if (value === SUPERSEDED) {
+          if (entry && cache.get(key) === entry) syncEntryGc(key, entry);
+          continue;
+        }
         results.push({
           path: `${location.pathname}${location.search}`,
           data: value,
@@ -435,6 +474,7 @@ const revalidateLocations = async (
         // location already points at the new URL, so `isSameLocation` alone
         // does not protect this write, and flipping a pending navigation to
         // `active` renders the previous match chain as if it were committed.
+        if (startSeq !== navigationSeqRef.current) continue;
         if (snapshot().status === "pending") continue;
         if (!isSameLocation(location, snapshot().location)) continue;
         updateSnapshot((previous) => {
@@ -460,6 +500,11 @@ const revalidateLocations = async (
         beforeLoadErrors.delete(match.route.id);
         emitSnapshot();
       } catch (error) {
+        if (entry && cache.get(key) === entry) {
+          entry.staleTime = 0;
+          entry.prefetchedUntil = undefined;
+          syncEntryGc(key, entry);
+        }
         if (signal.aborted) return results;
         const normalized = toError(error);
         results.push({
@@ -467,6 +512,7 @@ const revalidateLocations = async (
           data: null,
           error: normalized,
         });
+        if (startSeq !== navigationSeqRef.current) continue;
         if (snapshot().status === "pending") continue;
         if (!isSameLocation(location, snapshot().location)) continue;
         updateSnapshot((previous) => {
@@ -567,7 +613,7 @@ export const invalidate = async (
     .filter(Boolean)
     .some(
       (part) =>
-        part.startsWith(":") || part.startsWith("$") || isBracketSegment(part),
+        part === "*" || part.startsWith(":") || part.startsWith("$") || isBracketSegment(part),
     );
   const locations = new Map<string, RouterLocation>();
   const addLocation = (pathname: string, search: string) => {
