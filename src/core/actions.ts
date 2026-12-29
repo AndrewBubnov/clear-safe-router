@@ -657,13 +657,30 @@ export const invalidate = async (
   return revalidateLocations(locations, options, !isPattern);
 };
 
+type PrefetchTarget =
+  | string
+  | { to: string; params?: Record<string, string>; state?: unknown }
+  | { toRaw: string; state?: unknown }
+  | { pathname: string; search?: string; state?: unknown };
 const runPrefetch = async (
-  target: string | { to: string; params?: Record<string, string> },
+  target: PrefetchTarget,
   attempt: AbortSignal,
 ) => {
   if (attempt.aborted) return;
   const location =
-    typeof target === "string" ? splitLocation(target) : resolveTarget(target);
+    typeof target === "string"
+      ? splitLocation(target)
+      : "pathname" in target && typeof target.pathname === "string"
+        ? {
+            pathname: target.pathname,
+            search: target.search
+              ? target.search.startsWith("?")
+                ? target.search
+                : `?${target.search}`
+              : "",
+            state: target.state,
+          }
+        : resolveTarget(target);
   if (isSameLocation(location, snapshot().location)) return;
   const matches = matchRoutes(location.pathname, location, routesRef.current);
   // Guards run before prefetch loaders: a protected route is never prefetched,

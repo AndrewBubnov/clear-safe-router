@@ -259,5 +259,12 @@ export type NavigateTarget =
 export type RouterRuntime = {
   navigate(target: NavigateTarget): Promise<void>;
   invalidate(target?: InvalidateTarget, options?: InvalidateOptions): Promise<InvalidateResult[]>;
-  prefetch(target: string | { to: RouteId; params?: Record<string, string> }, signal?: AbortSignal): Promise<void>;
+  prefetch(
+    target:
+      | string
+      | { to: RouteId; params?: Record<string, string>; state?: unknown }
+      | { toRaw: string; state?: unknown }
+      | { pathname: string; search?: string; state?: unknown },
+    signal?: AbortSignal,
+  ): Promise<void>;
 };

@@ -132,12 +132,13 @@ describe('useRouteActionState', () => {
     await act(async () => { screen.getByTestId('first').click(); });
     await act(async () => { screen.getByTestId('second').click(); });
     await waitFor(() => expect(screen.getByText(/pending:/).textContent).toContain('data:second-result'));
-    expect(screen.getByText(/pending:/).textContent).toContain('pending:false');
+    // First attempt is still in flight, so isPending stays true until all settle.
+    expect(screen.getByText(/pending:/).textContent).toContain('pending:true');
 
     // The slow first attempt finishes last: it must not overwrite the state
     // of the latest attempt (its own caller still receives its result).
     await act(async () => { releaseFirst(); });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    await waitFor(() => expect(screen.getByText(/pending:/).textContent).toContain('pending:false'));
     expect(screen.getByText(/pending:/).textContent).toContain('data:second-result');
   });
 });
@@ -286,10 +287,10 @@ describe('useSubmitAction callback and race handling', () => {
     await act(async () => { screen.getByTestId('first').click(); });
     await act(async () => { screen.getByTestId('second').click(); });
     await waitFor(() => expect(screen.getByText(/busy:/).textContent).toContain('data:second-result'));
+    expect(screen.getByText(/busy:/).textContent).toContain('busy:true');
 
     await act(async () => { releaseFirst(); });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    await waitFor(() => expect(screen.getByText(/busy:/).textContent).toContain('busy:false'));
     expect(screen.getByText(/busy:/).textContent).toContain('data:second-result');
-    expect(screen.getByText(/busy:/).textContent).toContain('busy:false');
   });
 });

@@ -76,11 +76,13 @@ export const useRouteActionState = (name: string, routeId?: string) => {
   const [error, setError] = useState<Error | null>(null);
   // State mirrors the LATEST attempt (see the docstring above): a slow first
   // run finishing after a fast second one must not overwrite its result or
-  // flip isPending. Each caller still receives its own attempt's outcome.
+  // flip error. `isPending` stays true until every in-flight run settles.
   const attemptRef = useRef(0);
+  const activeCountRef = useRef(0);
   const run = useCallback(
     async (input: Record<string, unknown>) => {
       const attempt = ++attemptRef.current;
+      activeCountRef.current++;
       const isCurrent = () => attemptRef.current === attempt;
       setIsPending(true);
       setError(null);
@@ -96,7 +98,8 @@ export const useRouteActionState = (name: string, routeId?: string) => {
         if (isCurrent()) setError(normalized);
         return { data: null, error: normalized };
       } finally {
-        if (isCurrent()) setIsPending(false);
+        activeCountRef.current--;
+        if (activeCountRef.current === 0) setIsPending(false);
       }
     },
     [name, routeId],
@@ -249,10 +252,14 @@ export const useSubmitAction = (
   const [data, setData] = useState<unknown>(undefined);
   const [error, setError] = useState<Error | null>(null);
   // Same latest-attempt mirroring as useRouteActionState: a slow earlier
-  // submit finishing after a faster later one must not overwrite its state.
+  // submit finishing after a faster later one must not overwrite state, fire
+  // stale callbacks, or reset the form. `isSubmitting` stays true until every
+  // in-flight submit settles.
   const attemptRef = useRef(0);
-  const submit = async (input: Record<string, unknown>) => {
+  const activeCountRef = useRef(0);
+  const submitInternal = async (input: Record<string, unknown>) => {
     const attempt = ++attemptRef.current;
+    activeCountRef.current++;
     const isCurrent = () => attemptRef.current === attempt;
     setIsSubmitting(true);
     setError(null);
@@ -264,38 +271,46 @@ export const useSubmitAction = (
         submitError instanceof Error
           ? submitError
           : new Error(String(submitError));
-      if (isCurrent()) {
-        setError(normalized);
-        setIsSubmitting(false);
-      }
+      activeCountRef.current--;
+      if (isCurrent()) setError(normalized);
+      if (activeCountRef.current === 0) setIsSubmitting(false);
       // User callbacks are not the action: a throwing onError must not turn
       // the { data, error } resolution into a rejection.
-      try {
-        options.onError?.(normalized);
-      } catch (callbackError) {
-        console.error("[clear-safe-router] useSubmitAction onError failed:", callbackError);
+      if (isCurrent()) {
+        try {
+          options.onError?.(normalized);
+        } catch (callbackError) {
+          console.error("[clear-safe-router] useSubmitAction onError failed:", callbackError);
+        }
       }
-      return { data: null, error: normalized };
+      return { data: null, error: normalized, current: isCurrent() };
     }
-    if (isCurrent()) setData(result);
-    // Outside the action try/catch: a throwing onSuccess (e.g. analytics)
-    // must not be misreported as an action error or skip the autoReset that
-    // onSubmit derives from this result.
-    try {
-      options.onSuccess?.(result);
-    } catch (callbackError) {
-      console.error("[clear-safe-router] useSubmitAction onSuccess failed:", callbackError);
+    activeCountRef.current--;
+    if (isCurrent()) {
+      setData(result);
+      // Outside the action try/catch: a throwing onSuccess (e.g. analytics)
+      // must not be misreported as an action error or skip the autoReset that
+      // onSubmit derives from this result.
+      try {
+        options.onSuccess?.(result);
+      } catch (callbackError) {
+        console.error("[clear-safe-router] useSubmitAction onSuccess failed:", callbackError);
+      }
     }
-    if (isCurrent()) setIsSubmitting(false);
-    return { data: result, error: null as Error | null };
+    if (activeCountRef.current === 0) setIsSubmitting(false);
+    return { data: result, error: null as Error | null, current: isCurrent() };
+  };
+  const submit = async (input: Record<string, unknown>) => {
+    const { data: resultData, error: resultError } = await submitInternal(input);
+    return { data: resultData, error: resultError };
   };
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const result = await submit(
+    const result = await submitInternal(
       Object.fromEntries(new FormData(form).entries()),
     );
-    if (!result.error && options.autoReset !== false) form.reset();
+    if (result.current && !result.error && options.autoReset !== false) form.reset();
   };
   return { submit, onSubmit, data, error, isSubmitting };
 };

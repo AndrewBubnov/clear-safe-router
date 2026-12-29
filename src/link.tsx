@@ -57,6 +57,9 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     }
   })();
   const targetPath = resolved ? `${resolved.pathname}${resolved.search}` : "";
+  const prefetchTarget = state !== undefined ? { toRaw: targetPath, state } : targetPath;
+  const prefetchTargetRef = useRef(prefetchTarget);
+  prefetchTargetRef.current = prefetchTarget;
   const anchorRef = useRef<HTMLAnchorElement>(null);
   const { isActive, isPending } = useLinkState(resolved?.pathname ?? '', resolved?.search ?? '', exact);
   const resolveStrategy = (): 'hover' | 'render' | 'viewport' | 'none' => {
@@ -76,7 +79,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
       // The effect owns the render-prefetch attempt: teardown (unmount or a
       // changed target) aborts the in-flight guard/loader work.
       const controller = new AbortController();
-      void routerRuntime.prefetch(targetPath, controller.signal);
+      void routerRuntime.prefetch(prefetchTargetRef.current, controller.signal);
       return () => controller.abort();
     }
     if (strategy !== 'viewport') return;
@@ -95,7 +98,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
         // viewport aborts the prefetch mid-flight. The observer stays connected
         // — a denied prefetch (guards said no) must be retryable on the next
         // dwell instead of silently never firing again.
-        void routerRuntime.prefetch(targetPath, attempt.signal);
+        void routerRuntime.prefetch(prefetchTargetRef.current, attempt.signal);
       }, 250);
     });
     observer.observe(element);
@@ -131,7 +134,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     if (!resolved || resolveStrategy() !== 'hover') return;
     const delay = hoverPrefetchDelay ?? routerConfig.defaultHoverPrefetchDelay;
     if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current);
-    hoverTimeout.current = window.setTimeout(() => { void routerRuntime.prefetch(targetPath); }, delay);
+    hoverTimeout.current = window.setTimeout(() => { void routerRuntime.prefetch(prefetchTargetRef.current); }, delay);
   };
   const onMouseLeave = (event: MouseEvent<HTMLAnchorElement>) => {
     onMouseLeaveProp?.(event);
