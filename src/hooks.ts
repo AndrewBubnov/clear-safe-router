@@ -13,9 +13,17 @@ import {
   useRouterContext,
   useRouterSnapshot,
 } from "./runtime";
-import { blockerStateStore, blockedTargetStore } from "./core/state";
+import {
+  blockerEvaluatorRef,
+  blockerStateStore,
+  blockedMetaRef,
+  blockedTargetStore,
+  committedLocationRef,
+  contextStore,
+  snapshot,
+} from "./core/state";
 import { routerConfig } from "./core/config";
-import type { CacheSnapshot, RouteStatus as RouterStatus } from "./types";
+import type { CacheSnapshot, RouteStatus as RouterStatus, RouterLocation } from "./types";
 
 export const useNavigate = () => routerRuntime.navigate;
 export const useLocation = () => useRouterSnapshot().location;
@@ -138,6 +146,7 @@ let blockerOwner = -1;
  * state; ownership is claimed at mount and transferred on unmount — never
  * on re-render, so a non-owner re-render cannot steal it. */
 const mountedBlockers = new Set<number>();
+const mountedBlockerEvaluators = new Map<number, (nextLocation: RouterLocation) => boolean>();
 
 export const useBlocker = (
   blockerFn: (args: {
@@ -165,12 +174,23 @@ export const useBlocker = (
   // or the thief's clean decision silently disarmed a dirty owner.
   useLayoutEffect(() => {
     const ownerId = ownerIdRef.current;
+    const evaluator = (candidate: RouterLocation) =>
+      !!fnRef.current({
+        location: committedLocationRef.current ?? snapshot().location,
+        nextLocation: candidate,
+        context: contextStore.getState(),
+      });
     mountedBlockers.add(ownerId);
+    mountedBlockerEvaluators.set(ownerId, evaluator);
     blockerOwner = ownerId;
+    blockerEvaluatorRef.current = evaluator;
     return () => {
       mountedBlockers.delete(ownerId);
+      mountedBlockerEvaluators.delete(ownerId);
       if (blockerOwner !== ownerId) return;
       blockerOwner = [...mountedBlockers].at(-1) ?? -1;
+      blockerEvaluatorRef.current =
+        blockerOwner === -1 ? undefined : mountedBlockerEvaluators.get(blockerOwner);
       // Release both states: a hook that unmounts mid-block ('blocked') leaves
       // nobody able to proceed(), so the pending target is dropped too. The
       // state change re-renders the new owner, whose decision effect below
@@ -179,6 +199,7 @@ export const useBlocker = (
       if (state === "charged" || state === "blocked") {
         blockerStateStore.setState("unblocked");
         blockedTargetStore.setState(null);
+        blockedMetaRef.current = null;
       }
     };
   }, []);

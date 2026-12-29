@@ -58,6 +58,20 @@ export const activeControllerRef: { current: AbortController | undefined } = {
 export const suppressPopstateRef: {
   current: { url: string; index: number | undefined } | undefined;
 } = { current: undefined };
+export type BlockedTargetMeta = { replace?: boolean; delta?: number };
+/** Internal metadata for the blocked target (`replace` mode and history
+ * traversal delta for Back/Forward replay). Kept separate from
+ * `blockedTargetStore` so the public store shape stays `RouterLocation | null`. */
+export const blockedMetaRef: { current: BlockedTargetMeta | null } = { current: null };
+/** Destination-aware blocker predicate registered by the active adapter owner. */
+export const blockerEvaluatorRef: {
+  current: ((nextLocation: RouterLocation) => boolean) | undefined;
+} = { current: undefined };
+/** One-shot hook allowing a confirmed Back/Forward replay popstate to pass the
+ * blocker and letting `processBlockedTarget()` await the resulting navigation. */
+export const confirmedPopBypassRef: {
+  current: { onPop: (work: Promise<void>) => void; cancel: () => void } | undefined;
+} = { current: undefined };
 
 // ——— subscriptions ———
 export const listeners = new Set<() => void>();

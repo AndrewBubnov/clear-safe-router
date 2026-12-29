@@ -1,0 +1,346 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  blockerStateStore,
+  blockedTargetStore,
+  configureRouter,
+  invalidate,
+  navigate,
+  processBlockedTarget,
+  routerConfig,
+  snapshot,
+} from '../../src/core';
+import { runLoader } from '../../src/core/cache';
+import { captureScroll } from '../../src/core/scroll';
+import { cache, scrollMap } from '../../src/core/state';
+import { loadLocation } from '../../src/core/navigate';
+import { createMemoryEnv, setupTestRouter } from '../../src/testing';
+import type { RouteMatch, RouteNode } from '../../src/core/types';
+
+const node = (
+  id: string,
+  path: string,
+  options: Record<string, unknown> = {},
+  children: RouteNode[] = [],
+): RouteNode => ({ id, path, options, children }) as RouteNode;
+
+const matchFor = (options: Record<string, unknown>): RouteMatch => ({
+  route: node('/test', '/test', options),
+  params: {},
+});
+
+const defaultConfig = { ...routerConfig };
+let handle: ReturnType<typeof setupTestRouter> | undefined;
+
+afterEach(() => {
+  handle?.dispose();
+  handle = undefined;
+  Object.assign(routerConfig, defaultConfig);
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('CRR 3.2.1–4.0.0 core sync', () => {
+  it('supports shouldRetry predicate and normalizes non-Error throws in runLoader', async () => {
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes: node('__root__', '/'), env });
+
+    const seen: Array<{ message: string; isError: boolean; attempt: number }> = [];
+    const loader = vi.fn(async () => {
+      throw 'bad-status';
+    });
+    const match = matchFor({
+      loader,
+      retry: {
+        count: 3,
+        delay: 0,
+        shouldRetry: (error: Error, attempt: number) => {
+          seen.push({ message: error.message, isError: error instanceof Error, attempt });
+          return attempt < 2;
+        },
+      },
+    });
+
+    await expect(runLoader(match, { pathname: '/test', search: '' }, new AbortController().signal)).rejects.toSatisfy(
+      (err: unknown) => err instanceof Error && err.message === 'bad-status',
+    );
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([
+      { message: 'bad-status', isError: true, attempt: 1 },
+      { message: 'bad-status', isError: true, attempt: 2 },
+    ]);
+  });
+
+  it('treats a throwing shouldRetry predicate as do-not-retry', async () => {
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes: node('__root__', '/'), env });
+
+    const loader = vi.fn().mockRejectedValue(false);
+    const match = matchFor({
+      loader,
+      retry: {
+        count: 3,
+        delay: 0,
+        shouldRetry: () => {
+          throw new Error('predicate boom');
+        },
+      },
+    });
+
+    await expect(runLoader(match, { pathname: '/test', search: '' }, new AbortController().signal)).rejects.toSatisfy(
+      (err: unknown) => err instanceof Error && err.message === 'false',
+    );
+    expect(loader).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds scrollMap to maxCacheSize and refreshes entry recency', () => {
+    const routes = node('__root__', '/', { scrollRestoration: true }, [
+      node('/a', '/a'),
+      node('/b', '/b'),
+      node('/c', '/c'),
+    ]);
+    const env = createMemoryEnv('/a');
+    handle = setupTestRouter({ routes, env, maxCacheSize: 2 });
+
+    env.scrollTo({ top: 10 });
+    captureScroll({ pathname: '/a', search: '' });
+    env.scrollTo({ top: 20 });
+    captureScroll({ pathname: '/b', search: '' });
+    // Touch /a so /b becomes oldest.
+    env.scrollTo({ top: 30 });
+    captureScroll({ pathname: '/a', search: '' });
+    env.scrollTo({ top: 40 });
+    captureScroll({ pathname: '/c', search: '' });
+
+    expect(scrollMap.size).toBe(2);
+    expect(scrollMap.has('/b')).toBe(false);
+    expect(scrollMap.has('/a')).toBe(true);
+    expect(scrollMap.has('/c')).toBe(true);
+  });
+
+  it('invalidates cached catch-all entries via wildcard patterns without force-fetching the literal wildcard', async () => {
+    const filesLoader = vi.fn(async ({ params }: { params: Record<string, string> }) => `file:${params._splat}`);
+    const otherLoader = vi.fn(async () => 'other');
+    const routes = node('__root__', '/', {}, [
+      node('/other', '/other', { loader: otherLoader, staleTime: Infinity }),
+      node('/files/*', '/files/*', { loader: filesLoader, staleTime: Infinity }),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate('/files/a/b');
+    await navigate('/files/c');
+    await navigate('/other');
+    filesLoader.mockClear();
+    otherLoader.mockClear();
+
+    const results = await invalidate('/files/*', { force: true });
+    expect(results.map((r) => r.path).sort()).toEqual(['/files/a/b', '/files/c']);
+    expect(filesLoader).toHaveBeenCalledTimes(2);
+    expect(otherLoader).not.toHaveBeenCalled();
+  });
+
+  it('keeps the active location state during invalidate()', async () => {
+    const seenStates: unknown[] = [];
+    const routes = node('__root__', '/', {}, [
+      node('/detail', '/detail', {
+        loader: async ({ location }: { location: { state?: unknown } }) => {
+          seenStates.push(location.state);
+          return `v${seenStates.length}`;
+        },
+        staleTime: Infinity,
+      }),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate({ pathname: '/detail', state: { from: 'inbox' } });
+    await invalidate('/detail');
+
+    expect(seenStates).toEqual([{ from: 'inbox' }, { from: 'inbox' }]);
+  });
+
+  it('demotes the cache entry in place on failed invalidate() so staleOnly recovers it', async () => {
+    let failNext = false;
+    let calls = 0;
+    const loader = vi.fn(async () => {
+      calls++;
+      if (failNext) throw new Error('offline');
+      return `v${calls}`;
+    });
+    const routes = node('__root__', '/', {}, [
+      node('/items', '/items', { loader, staleTime: 60_000 }),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate('/items');
+    expect(snapshot().data.get('/items|/items')).toBe('v1');
+
+    failNext = true;
+    await invalidate('/items');
+    expect(snapshot().status).toBe('error');
+    expect(cache.get('/items|/items')?.staleTime).toBe(0);
+
+    failNext = false;
+    const recovered = await invalidate(undefined, { staleOnly: true });
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]?.data).toBe('v3');
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().data.get('/items|/items')).toBe('v3');
+  });
+
+  it('re-arms GC timer for an inactive entry when invalidate() fails', async () => {
+    vi.useFakeTimers();
+    let failNext = false;
+    const loader = vi.fn(async () => {
+      if (failNext) throw new Error('boom');
+      return 'ok';
+    });
+    const routes = node('__root__', '/', {}, [
+      node('/a', '/a', { loader, staleTime: Infinity, gcTime: 5000 }),
+      node('/b', '/b', {}),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate('/a');
+    await navigate('/b');
+    expect(cache.has('/a|/a')).toBe(true);
+
+    failNext = true;
+    await invalidate('/a');
+    expect(cache.has('/a|/a')).toBe(true);
+    expect(cache.get('/a|/a')?.timer).toBeDefined();
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cache.has('/a|/a')).toBe(false);
+  });
+
+  it('drops denied route cache entries on guard denial while keeping parent cache', async () => {
+    let allowed = true;
+    const parentLoader = vi.fn(async () => 'parent');
+    const secretLoader = vi.fn(async () => 'secret');
+    const routes = node('__root__', '/', {}, [
+      node('/app', '/app', { loader: parentLoader, staleTime: Infinity }, [
+        node('/app/secret', '/app/secret', {
+          beforeLoad: () => {
+            if (!allowed) throw new Error('denied');
+          },
+          loader: secretLoader,
+          staleTime: Infinity,
+        }),
+      ]),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate('/app/secret');
+    expect(cache.has('/app|/app')).toBe(true);
+    expect(cache.has('/app/secret|/app/secret')).toBe(true);
+
+    allowed = false;
+    const result = await invalidate('/app/secret');
+    expect(result[0]?.error?.message).toBe('denied');
+    expect(cache.has('/app/secret|/app/secret')).toBe(false);
+    expect(cache.has('/app|/app')).toBe(true);
+    expect(snapshot().status).toBe('error');
+  });
+
+  it('refuses to let a late invalidation overwrite a newer navigation guard denial', async () => {
+    let allowed = true;
+    let releaseInvalidate!: () => void;
+    let calls = 0;
+    const loader = vi.fn(async () => {
+      calls++;
+      if (calls === 2) {
+        await new Promise<void>((resolve) => { releaseInvalidate = resolve; });
+        return 'stale-refetch';
+      }
+      return 'initial';
+    });
+    const routes = node('__root__', '/', {}, [
+      node('/protected', '/protected', {
+        beforeLoad: () => {
+          if (!allowed) throw new Error('forbidden');
+        },
+        loader,
+        staleTime: Infinity,
+      }),
+    ]);
+    handle = setupTestRouter({ routes });
+
+    await navigate('/protected');
+    expect(snapshot().status).toBe('active');
+
+    const pendingInvalidate = invalidate('/protected');
+    await vi.waitFor(() => expect(calls).toBe(2));
+
+    allowed = false;
+    await navigate('/protected');
+    expect(snapshot().status).toBe('error');
+    expect(snapshot().errors.get('/protected')?.message).toBe('forbidden');
+
+    releaseInvalidate();
+    await pendingInvalidate;
+
+    expect(snapshot().status).toBe('error');
+    expect(snapshot().errors.get('/protected')?.message).toBe('forbidden');
+  });
+
+  it('preserves replace mode when confirming a blocked navigation', async () => {
+    const env = createMemoryEnv('/form');
+    const routes = node('__root__', '/', {}, [
+      node('/form', '/form'),
+      node('/done', '/done'),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/form');
+    blockerStateStore.setState('charged');
+    await loadLocation({ pathname: '/done', search: '' }, { replace: true });
+    expect(blockerStateStore.getState()).toBe('blocked');
+    expect(blockedTargetStore.getState()?.pathname).toBe('/done');
+
+    await processBlockedTarget();
+    expect(env.currentUrl()).toBe('/done');
+    expect(env.entries().map((e) => e.pathname)).toEqual(['/done']);
+  });
+
+  it('replays the Back traversal delta on confirmation instead of pushing a duplicate entry', async () => {
+    const env = createMemoryEnv('/a');
+    const routes = node('__root__', '/', {}, [
+      node('/a', '/a'),
+      node('/form', '/form'),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/a');
+    await navigate('/form');
+    expect(env.entries().map((e) => e.pathname)).toEqual(['/a', '/form']);
+    expect(env.index()).toBe(1);
+
+    blockerStateStore.setState('charged');
+    env.back();
+    expect(blockerStateStore.getState()).toBe('blocked');
+    expect(env.index()).toBe(1);
+    expect(env.currentUrl()).toBe('/form');
+
+    await processBlockedTarget();
+    expect(env.entries().map((e) => e.pathname)).toEqual(['/a', '/form']);
+    expect(env.index()).toBe(0);
+    expect(env.currentUrl()).toBe('/a');
+    expect(snapshot().location.pathname).toBe('/a');
+  });
+
+  it('supports configurable defaultRetry with shouldRetry', async () => {
+    configureRouter({
+      defaultRetry: {
+        count: 2,
+        delay: 0,
+        shouldRetry: (err) => err.message !== 'fatal',
+      },
+    });
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes: node('__root__', '/'), env });
+
+    const loader = vi.fn().mockRejectedValue(new Error('fatal'));
+    await expect(runLoader(matchFor({ loader }), { pathname: '/test', search: '' }, new AbortController().signal)).rejects.toThrow('fatal');
+    expect(loader).toHaveBeenCalledTimes(1);
+  });
+});

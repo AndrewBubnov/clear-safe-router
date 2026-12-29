@@ -20,7 +20,7 @@ import {
 } from "../core/actions";
 import { restoreScrollNow } from "../core/scroll";
 import { cancelInFlight, stopPolling } from "../core/navigate";
-import { blockedTargetStore, blockerStateStore } from "../core/state";
+import { blockedMetaRef, blockedTargetStore, blockerStateStore } from "../core/state";
 import { emit as emitSnapshot, syncCacheSnapshot } from "../core/cache";
 import { resolveTarget } from "../core/match";
 import { configureRouter, routerConfig } from "../core/config";
@@ -110,6 +110,7 @@ export const setBlockerStatus = (state: BlockerState) =>
 export const getBlockedTarget = () => blockedTargetStore.getState();
 export const resetBlockedTarget = () => {
   blockedTargetStore.setState(null);
+  blockedMetaRef.current = null;
   emitSnapshot();
 };
 export {

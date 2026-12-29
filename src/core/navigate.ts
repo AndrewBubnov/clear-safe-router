@@ -1,7 +1,9 @@
 import type { RouterLocation, RouterSnapshot, RouteMatch } from "./types";
 import {
   activeControllerRef,
+  blockerEvaluatorRef,
   blockerStateStore,
+  blockedMetaRef,
   blockedTargetStore,
   cache,
   committedLocationRef,
@@ -129,20 +131,34 @@ export const commit = (
 ): Promise<void> => commitNow(next, replace, fromPop, guard) ?? Promise.resolve();
 export const loadLocation = async (
   location: RouterLocation,
-  options: { replace?: boolean; fromPop?: boolean; prevLocation?: { pathname: string; search: string }; redirectDepth?: number } = {},
+  options: {
+    replace?: boolean;
+    fromPop?: boolean;
+    prevLocation?: { pathname: string; search: string };
+    redirectDepth?: number;
+    bypassBlocker?: boolean;
+  } = {},
 ) => {
   // Scroll is captured for the page the user actually SAW: during a redirect
   // chain the snapshot already holds the pending (never rendered) URL, so the
   // committed location is the truthful key. Without this, every hop of a
   // redirect chain would litter the map with never-rendered entries.
   if (!options.fromPop) captureScroll(committedLocationRef.current ?? snapshotGetter().location);
-  if (blockerStateStore.getState() === "charged") {
-    blockerStateStore.setState("blocked");
-    blockedTargetStore.setState(location);
-    emit();
-    return;
+  if (!options.bypassBlocker) {
+    const currentBlockerState = blockerStateStore.getState();
+    if (currentBlockerState === "blocked") return;
+    const evaluator = blockerEvaluatorRef.current;
+    const shouldBlock = evaluator
+      ? evaluator(location)
+      : currentBlockerState === "charged";
+    if (shouldBlock) {
+      blockerStateStore.setState("blocked");
+      blockedTargetStore.setState(location);
+      blockedMetaRef.current = { replace: options.replace };
+      emit();
+      return;
+    }
   }
-  if (blockerStateStore.getState() === "blocked") return;
   const seq = ++navigationSeqRef.current;
   activeControllerRef.current?.abort();
   const controller = new AbortController();
@@ -285,6 +301,7 @@ export const loadLocation = async (
             replace: true,
             prevLocation: { pathname: location.pathname, search: location.search },
             redirectDepth: (options.redirectDepth ?? 0) + 1,
+            bypassBlocker: options.bypassBlocker,
           });
           return;
         }

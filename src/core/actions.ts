@@ -10,10 +10,13 @@ import type {
 } from "./types";
 import {
   activeControllerRef,
+  blockerEvaluatorRef,
   blockerStateStore,
+  blockedMetaRef,
   blockedTargetStore,
   cache,
   cacheSnapshotStore,
+  confirmedPopBypassRef,
   contextStore,
   dataStore,
   flights,
@@ -706,7 +709,7 @@ const resetPrefetchQueue = () => {
   previous.lifetime.abort();
 };
 export const prefetch = (
-  target: string | { to: string; params?: Record<string, string> },
+  target: PrefetchTarget,
   signal?: AbortSignal,
 ) =>
   new Promise<void>((resolve) => {
@@ -754,29 +757,43 @@ export const handlePopState = () => {
   captureScroll(committed);
   const { pathname, search, state } = env.currentLocation();
   const location = { pathname, search, state };
-  if (
-    blockerStateStore.getState() === "blocked" ||
-    blockerStateStore.getState() === "charged"
-  ) {
-    if (blockerStateStore.getState() === "charged") {
-      blockerStateStore.setState("blocked");
-      blockedTargetStore.setState(location);
+  const bypass = confirmedPopBypassRef.current;
+  if (bypass) confirmedPopBypassRef.current = undefined;
+  const currentBlockerState = blockerStateStore.getState();
+  if (!bypass) {
+    const evaluator = blockerEvaluatorRef.current;
+    const shouldBlock =
+      currentBlockerState === "blocked"
+        ? true
+        : evaluator
+          ? evaluator(location)
+          : currentBlockerState === "charged";
+    if (shouldBlock) {
+      const from = committedHistoryIndexRef.current;
+      const delta = from === undefined || index === undefined ? undefined : from - index;
+      if (currentBlockerState !== "blocked") {
+        blockerStateStore.setState("blocked");
+        blockedTargetStore.setState(location);
+        blockedMetaRef.current = {
+          delta: delta === undefined ? undefined : -delta,
+        };
+      }
+      const url = `${committed.pathname}${committed.search}`;
+      if (delta === 0) {
+        if (env.currentUrl() !== url) env.replace(url, committed.state);
+      } else {
+        suppressPopstateRef.current = { url, index: from };
+        if (delta !== undefined && env.go) env.go(delta);
+        else if (delta !== undefined && delta < 0) env.back();
+        else env.forward();
+      }
+      emitSnapshot();
+      return;
     }
-    const from = committedHistoryIndexRef.current;
-    const delta = from === undefined || index === undefined ? undefined : from - index;
-    const url = `${committed.pathname}${committed.search}`;
-    if (delta === 0) {
-      if (env.currentUrl() !== url) env.replace(url, committed.state);
-    } else {
-      suppressPopstateRef.current = { url, index: from };
-      if (delta !== undefined && env.go) env.go(delta);
-      else if (delta !== undefined && delta < 0) env.back();
-      else env.forward();
-    }
-    emitSnapshot();
-    return;
   }
-  return loadLocation(location, { fromPop: true });
+  const work = loadLocation(location, { fromPop: true, bypassBlocker: !!bypass });
+  bypass?.onPop(work);
+  return work;
 };
 
 // A test handle and a mounted adapter can share one env. Each history event
@@ -804,11 +821,46 @@ export const subscribeToPopState = (env: RouterEnv) => {
 
 export const processBlockedTarget = async () => {
   const target = blockedTargetStore.getState();
+  const meta = blockedMetaRef.current;
   blockedTargetStore.setState(null);
-  if (target) {
-    blockerStateStore.setState("unblocked");
-    await loadLocation(target);
+  blockedMetaRef.current = null;
+  if (!target) return;
+  blockerStateStore.setState("unblocked");
+  const delta = meta?.delta;
+  if (delta !== undefined && delta !== 0) {
+    const env = getRouterEnv();
+    const traverse = env.go
+      ? () => env.go!(delta)
+      : delta === -1
+        ? () => env.back()
+        : delta === 1
+          ? () => env.forward()
+          : undefined;
+    if (traverse) {
+      let resolveDone!: () => void;
+      const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+      const timer = setTimeout(() => {
+        if (confirmedPopBypassRef.current === hook)
+          confirmedPopBypassRef.current = undefined;
+        resolveDone();
+      }, 1_000);
+      const finish = () => {
+        clearTimeout(timer);
+        resolveDone();
+      };
+      const hook = {
+        onPop: (work: Promise<void>) => {
+          void work.then(finish, finish);
+        },
+        cancel: finish,
+      };
+      confirmedPopBypassRef.current = hook;
+      traverse();
+      await done;
+      return;
+    }
   }
+  await loadLocation(target, { replace: meta?.replace, bypassBlocker: true });
 };
 export const setRouterConfig = (root: RouteNode, size?: number) => {
   routesRef.current = withInheritedExternalCache(root);
@@ -852,6 +904,10 @@ export const resetRouterState = () => {
   contextStore.setState({});
   blockerStateStore.setState("unblocked");
   blockedTargetStore.setState(null);
+  blockedMetaRef.current = null;
+  blockerEvaluatorRef.current = undefined;
+  confirmedPopBypassRef.current?.cancel();
+  confirmedPopBypassRef.current = undefined;
   cacheSnapshotStore.setState([]);
   suppressPopstateRef.current = undefined;
   routesRef.current = undefined;
