@@ -33,7 +33,16 @@ export const captureScroll = (location: RouterLocation) => {
     const { top, left } = env.scrollPos();
     entries.push([WINDOW_KEYS.top, top], [WINDOW_KEYS.left, left]);
   }
-  if (entries.length) scrollMap.set(`${location.pathname}${location.search}`, entries);
+  if (entries.length) {
+    const key = `${location.pathname}${location.search}`;
+    scrollMap.delete(key);
+    scrollMap.set(key, entries);
+    while (scrollMap.size > routerConfig.maxCacheSize) {
+      const oldest = scrollMap.keys().next().value;
+      if (oldest === undefined) break;
+      scrollMap.delete(oldest);
+    }
+  }
 };
 export const applyScrollRestoration = (matches: RouteMatch[], location: RouterLocation, { resetIfUnsaved = true }: { resetIfUnsaved?: boolean } = {}) => {
   const route = scrollOptionFor(matches);

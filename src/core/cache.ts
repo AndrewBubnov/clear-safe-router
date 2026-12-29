@@ -11,7 +11,7 @@ import {
   type Flight,
 } from "./state";
 import { routerConfig } from "./config";
-import { sleep } from "./match";
+import { sleep, toError } from "./match";
 import type {
   CacheReason,
   CacheSnapshotEntry,
@@ -48,17 +48,22 @@ const armGc = (key: string, entry: CacheEntry) => {
   }, entry.gcTime);
 };
 const evict = () => {
+  if (cache.size <= routerConfig.maxCacheSize) return;
+  // Active entries are computed from the matched chain: a parent's key no longer
+  // ends with the current URL once keys are route-scoped, so a set is required.
+  const current = snapshot();
+  const activeKeys = new Set(
+    current.matches.map((match) => routeKey(match.route, current.location)),
+  );
   while (cache.size > routerConfig.maxCacheSize) {
-    // Active entries are computed from the matched chain: a parent's key no longer
-    // ends with the current URL once keys are route-scoped, so a set is required.
-    const activeKeys = new Set(
-      snapshot().matches.map((match) =>
-        routeKey(match.route, snapshot().location),
-      ),
-    );
-    const oldest =
-      [...cache.keys()].find((key) => !activeKeys.has(key)) ??
-      cache.keys().next().value;
+    let oldest: string | undefined;
+    for (const key of cache.keys()) {
+      if (!activeKeys.has(key)) {
+        oldest = key;
+        break;
+      }
+    }
+    oldest ??= cache.keys().next().value;
     if (!oldest) break;
     const entry = cache.get(oldest);
     if (entry?.timer) clearTimeout(entry.timer);
@@ -241,10 +246,21 @@ export const runLoader = (
     } catch (error) {
       if (requestSignal.aborted || flights.get(key)?.token !== token)
         return SUPERSEDED;
+      const normalized = toError(error);
       const retry = match.route.options.retry ?? routerConfig.defaultRetry;
       const count = typeof retry === "number" ? retry : retry?.count ?? 0;
       const delay = typeof retry === "number" ? 0 : retry?.delay ?? 0;
-      if (attempts <= count) {
+      const shouldRetry =
+        typeof retry === "object" ? retry?.shouldRetry : undefined;
+      let retryAllowed = attempts <= count;
+      if (retryAllowed && shouldRetry) {
+        try {
+          retryAllowed = !!shouldRetry(normalized, attempts);
+        } catch {
+          retryAllowed = false;
+        }
+      }
+      if (retryAllowed) {
         if (delay) await sleep(delay, requestSignal);
         // An abort during the retry pause is a supersede, not a failure: the
         // navigation is already someone else's — resolve quietly instead of
@@ -252,7 +268,7 @@ export const runLoader = (
         if (requestSignal.aborted) return SUPERSEDED;
         return work(requestSignal);
       }
-      throw error;
+      throw normalized;
     }
   };
   const onFlightAbort = () => {

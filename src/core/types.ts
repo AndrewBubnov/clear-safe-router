@@ -59,7 +59,16 @@ export type SearchOfOptions<Options> = Options extends {
 export type BlockerState = 'blocked' | 'unblocked' | 'charged';
 export type SearchParams = Record<string, string>;
 export type RouteStatus = 'idle' | 'pending' | 'active' | 'optimistic' | 'error';
-export type Retry = number | { count: number; delay: number };
+export type Retry =
+  | number
+  | {
+      count: number;
+      delay: number;
+      /** Optional predicate to skip retrying specific failures (e.g. 401/403/404).
+       * Returning false — or throwing — stops retrying immediately. Receives the
+       * normalized Error and the 1-based failed attempt number. */
+      shouldRetry?: (error: Error, attempt: number) => boolean;
+    };
 export type RouterLocation = { pathname: string; search: string; state?: unknown; key?: string; prevLocation?: { pathname: string; search: string } };
 export type LoaderArgs<P extends Record<string, string> = Record<string, string>> = {
   params: P;
