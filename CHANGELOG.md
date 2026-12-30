@@ -2,7 +2,7 @@
 
 All notable changes to `clear-safe-router` are documented here.
 
-## Unreleased
+## 4.0.0
 
 ### Added
 
@@ -17,6 +17,17 @@ All notable changes to `clear-safe-router` are documented here.
   now accepts `shouldRetry?: (error: Error, attempt: number) => boolean`.
   Returning `false` — or throwing from the predicate — stops retrying that
   failure immediately (for example, skipping retries on 401/403/404).
+
+### Breaking changes
+
+- **View-transition timing moved to application CSS.** In 4.0.0, remove
+  `animationDuration` from `<Router>` and `configureRouter()` calls. Custom
+  environments receive only the update callback in
+  `RouterEnv.startViewTransition(write)`. The browser environment no longer
+  sets `--pg-transition-duration`. Keep `isAnimated` to enable native
+  transitions, assign a name such as `page` to the content wrapper, and set
+  the duration in `::view-transition-group(page)`. Set any dynamic duration
+  variable on `:root`, where the transition pseudo-elements inherit it.
 
 ### Fixed
 

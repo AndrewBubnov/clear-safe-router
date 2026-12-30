@@ -342,7 +342,6 @@ import { routeTree } from './routeTree.gen';
 | `errorBoundary` | `ComponentType<{ children }>` | `undefined` | Custom error boundary around the route tree (catches render-time errors) |
 | `maxCacheSize` | `number` | `100` | Maximum cached loader entries; the least recently used entry is evicted when the limit is reached (the active route's entry is never evicted) |
 | `isAnimated` | `boolean` | `false` | Enable page transitions via the native View Transitions API |
-| `animationDuration` | `number` | browser default | Transition duration in ms |
 | `context` | `Record<string, unknown>` | `{}` | Initial router context. Passing a new object after mount merges it into the existing context |
 | `defaultTitle` | `string` | `undefined` | Document title used when no matched route declares a `title`. Route titles override it; with neither, the title is left untouched |
 | `defaultStaleTime` | `number` | `0` | Default time before cached loader data is considered stale |
@@ -358,7 +357,7 @@ import { routeTree } from './routeTree.gen';
 | `revalidateOnReconnect` | `boolean` | `false` | Stale-only revalidation when the browser regains connectivity |
 | `enableCacheSnapshot` | `boolean` | `false` | Builds the snapshot consumed by [`useCacheSnapshot()`](#usecachesnapshot) |
 
-Config props (`isAnimated`, `animationDuration`, the `default*` family, `revalidateOnFocus`/`revalidateOnReconnect`, `enableCacheSnapshot`) are applied **only when passed**: an absent prop leaves the current configuration untouched, including values set before mount via `configureRouter()`. Removing a prop after mount does not restore its default — the previously applied value stays in effect, so pass the desired value explicitly to change it back.
+Config props (`isAnimated`, the `default*` family, `revalidateOnFocus`/`revalidateOnReconnect`, `enableCacheSnapshot`) are applied **only when passed**: an absent prop leaves the current configuration untouched, including values set before mount via `configureRouter()`. Removing a prop after mount does not restore its default — the previously applied value stays in effect, so pass the desired value explicitly to change it back.
 
 ### `createFileRoute(id)(options)`
 
@@ -1028,8 +1027,18 @@ const Chart = () => {
 ## Animations
 
 ```tsx
-<Router routes={routeTree} isAnimated animationDuration={220} />
+<div style={{ viewTransitionName: 'page' }}>
+  <Router routes={routeTree} isAnimated />
+</div>
 ```
+
+```css
+::view-transition-group(page) {
+  animation-duration: 220ms;
+}
+```
+
+For dynamic timing, set the CSS variable on `:root` so the browser's transition pseudo-elements inherit it.
 
 Uses the native View Transitions API; all loaders complete before the transition starts. Older browsers gracefully fall back to regular navigation (Chrome/Edge 111+, Safari 18+, Firefox 144+). If `startViewTransition`'s update callback never fires, navigation commits after a 1-second fallback timeout; a late callback is ignored.
 

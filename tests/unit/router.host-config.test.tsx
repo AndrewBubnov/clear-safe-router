@@ -28,7 +28,6 @@ describe('Router host configuration', () => {
       defaultPrefetch: 'none',
       defaultStaleTime: 5000,
       defaultHoverPrefetchDelay: 999,
-      animationDuration: 1234,
       revalidateOnFocus: true,
     });
     window.history.replaceState(null, '', '/');
@@ -40,7 +39,6 @@ describe('Router host configuration', () => {
     expect(routerConfig.defaultPrefetch).toBe('none');
     expect(routerConfig.defaultStaleTime).toBe(5000);
     expect(routerConfig.defaultHoverPrefetchDelay).toBe(999);
-    expect(routerConfig.animationDuration).toBe(1234);
     expect(routerConfig.revalidateOnFocus).toBe(true);
   });
 

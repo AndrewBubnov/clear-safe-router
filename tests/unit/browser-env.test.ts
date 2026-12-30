@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserEnv } from '../../src/browser-env';
 
-const DURATION_VAR = '--pg-transition-duration';
-
 const stubStartViewTransition = (impl: (callback: () => void) => { finished: Promise<unknown> }) => {
   Object.defineProperty(document, 'startViewTransition', { value: impl, configurable: true });
 };
@@ -20,7 +18,6 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'scrollingElement');
   Reflect.deleteProperty(document, 'visibilityState');
   Reflect.deleteProperty(window, 'matchMedia');
-  document.documentElement.style.removeProperty(DURATION_VAR);
   window.history.replaceState(null, '', '/');
 });
 
@@ -62,50 +59,34 @@ describe('browserEnv startViewTransition', () => {
     await Promise.resolve();
   });
 
-  it('sets the duration CSS variable and resets it when the transition finishes', async () => {
-    let resolveFinished!: () => void;
-    const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
+  it('writes once when a skipped transition delivers its update callback late', async () => {
+    let update!: () => void;
     stubStartViewTransition((callback) => {
-      callback();
-      return { finished };
+      update = callback;
+      return {
+        ready: Promise.reject(new Error('transition skipped')),
+        finished: Promise.reject(new Error('transition skipped')),
+      };
     });
-    browserEnv.startViewTransition!(() => {}, 250);
-    expect(document.documentElement.style.getPropertyValue(DURATION_VAR)).toBe('250ms');
-
-    resolveFinished();
-    await finished;
-    await Promise.resolve();
-    expect(document.documentElement.style.getPropertyValue(DURATION_VAR)).toBe('');
-  });
-
-  it('falls back to a direct write when the transition is skipped', async () => {
-    // A skipped transition never invokes the update callback; ready/finished
-    // reject instead. Same platform failure as a throwing
-    // startViewTransition, so the write must still run (exactly once)
-    // rather than being stranded.
-    stubStartViewTransition(() => ({
-      ready: Promise.reject(new Error('transition skipped')),
-      finished: Promise.reject(new Error('transition skipped')),
-    }) as unknown as { finished: Promise<unknown> });
     const write = vi.fn();
     browserEnv.startViewTransition!(write);
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(write).toHaveBeenCalledTimes(1);
+    update();
     expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a direct write when startViewTransition is unavailable or throws', () => {
     const write = vi.fn();
     // jsdom has no startViewTransition: the call itself throws and the
-    // fallback must still run the write (and clear the duration variable).
-    browserEnv.startViewTransition!(write, 250);
+    // fallback must still run the write.
+    browserEnv.startViewTransition!(write);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(document.documentElement.style.getPropertyValue(DURATION_VAR)).toBe('');
 
     const writeAfterThrow = vi.fn();
     stubStartViewTransition(() => { throw new Error('unsupported'); });
-    browserEnv.startViewTransition!(writeAfterThrow, 250);
+    browserEnv.startViewTransition!(writeAfterThrow);
     expect(writeAfterThrow).toHaveBeenCalledTimes(1);
-    expect(document.documentElement.style.getPropertyValue(DURATION_VAR)).toBe('');
   });
 });
 

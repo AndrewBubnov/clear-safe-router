@@ -120,8 +120,9 @@ The whole surface, one line each — details live in the references (load by
 - **Scroll restoration** — `scrollRestoration` (window or named containers),
   behavior configurable; the deepest matched route declaring it wins, so a
   layout option covers its children including sibling-to-sibling navigations.
-- **View transitions** — `isAnimated` / `animationDuration` wrap navigations in
-  `startViewTransition`; a missing update callback falls back after 1s.
+- **View transitions** — `isAnimated` wraps navigations in
+  `startViewTransition` (control duration in CSS via `::view-transition-group`);
+  a missing update callback falls back after 1s.
 
 ## Essential constraints
 

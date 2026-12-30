@@ -248,7 +248,6 @@ export type RouterProps = {
   errorFallback?: ComponentType<ErrorFallbackProps>;
   maxCacheSize?: number;
   isAnimated?: boolean;
-  animationDuration?: number;
   defaultRetry?: Retry;
   defaultStaleTime?: number;
   /** `externalCache` fallback for routes that don't declare it: the router cache

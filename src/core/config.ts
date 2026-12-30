@@ -8,7 +8,6 @@ import type {
 
 export const routerConfig = {
   isAnimated: false,
-  animationDuration: undefined as number | undefined,
   defaultStaleTime: undefined as number | undefined,
   /** `externalCache` fallback for routes that don't declare it. With `true` the
    * router cache never claims freshness (loader re-runs on every navigation);

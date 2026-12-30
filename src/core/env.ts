@@ -42,7 +42,7 @@ export interface RouterEnv {
   /** View transitions; omit or leave undefined to commit synchronously.
    * Implementations must eventually call `write`; the core runs it directly
    * after a short fallback timeout if the callback never arrives. */
-  startViewTransition?(write: () => void, durationMs?: number): void;
+  startViewTransition?(write: () => void): void;
   /** Scroll surface — only used when a route enables `scrollRestoration`. */
   scrollTo(options: EnvScrollOptions): void;
   /** Page scroll position (scrolling element, falling back to window). */

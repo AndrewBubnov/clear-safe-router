@@ -59,11 +59,23 @@ const Shell = () => {
   const {
     isAnimated,
     animationDuration,
+    useMemoryHistory,
+    memoryHistory,
     maxCacheSize,
     defaultPrefetch,
     minLoaderDuration,
     showCacheVisualizer,
   } = usePlaygroundSettings();
+
+  useEffect(() => {
+    if (animationDuration === undefined) return;
+    // The view-transition pseudo-elements inherit from the document root.
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--page-transition-duration", `${animationDuration}ms`);
+    return () => {
+      rootStyle.removeProperty("--page-transition-duration");
+    };
+  }, [animationDuration]);
 
   useEffect(() => {
     if (!navOpened) return;
@@ -96,16 +108,18 @@ const Shell = () => {
           {showCacheVisualizer && <CacheVizSlot maxSlots={maxCacheSize} />}
           {/* QueryClientProvider is needed by components reading the external cache (useQuery); loaders get the client via router context. */}
           <QueryClientProvider client={queryClient}>
-            <Router
-              routes={routeTree}
-              isAnimated={isAnimated}
-              animationDuration={animationDuration}
-              maxCacheSize={maxCacheSize}
-              defaultPrefetch={defaultPrefetch}
-              defaultMinLoaderDuration={minLoaderDuration}
-              enableCacheSnapshot={showCacheVisualizer}
-              context={{ isAuthorized: false, queryClient }}
-            />
+            <div style={{ viewTransitionName: "page" }}>
+              <Router
+                routes={routeTree}
+                env={useMemoryHistory ? memoryHistory : undefined}
+                isAnimated={isAnimated}
+                maxCacheSize={maxCacheSize}
+                defaultPrefetch={defaultPrefetch}
+                defaultMinLoaderDuration={minLoaderDuration}
+                enableCacheSnapshot={showCacheVisualizer}
+                context={{ isAuthorized: false, queryClient }}
+              />
+            </div>
           </QueryClientProvider>
         </main>
       </AppShell.Main>
@@ -115,8 +129,6 @@ const Shell = () => {
 
 const Status = () => {
   const status = useRouteStatus();
-  const { showStatusBadge } = usePlaygroundSettings();
-  if (!showStatusBadge) return null;
   return <span className={`status-badge pg-status-${status}`}>{status}</span>;
 };
 

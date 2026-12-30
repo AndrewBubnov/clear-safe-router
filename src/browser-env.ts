@@ -56,38 +56,21 @@ export const browserEnv: RouterEnv = {
     window.addEventListener('popstate', listener);
     return () => window.removeEventListener('popstate', listener);
   },
-  startViewTransition: (write, durationMs) => {
-    if (durationMs !== undefined)
-      document.documentElement.style.setProperty(
-        '--pg-transition-duration',
-        `${durationMs}ms`,
-      );
-    const resetDurationVar = () => {
-      if (durationMs !== undefined)
-        document.documentElement.style.removeProperty('--pg-transition-duration');
-    };
+  startViewTransition: (write) => {
     let called = false;
     const run = () => {
+      if (called) return;
       called = true;
       write();
     };
-    // A skipped transition never invokes the update callback, but its
-    // ready/finished promises reject — the same platform failure as a
-    // throwing startViewTransition, so it gets the same fallback: run the
-    // write directly instead of stranding it. (`ready` covers the skip
-    // signal; `finished` is the duration-var reset, as before.)
-    const fallback = () => {
-      if (!called) run();
-    };
+    // A transition can be skipped before the update callback runs. Commit
+    // directly on rejection and ignore a native callback that arrives later.
     try {
       const transition = document.startViewTransition(run);
-      // The CSS variable is a one-transition override: reset it when the
-      // transition settles so later transitions use their own duration.
-      transition.finished?.then(resetDurationVar, resetDurationVar);
-      transition.ready?.catch(fallback);
+      transition.ready?.catch(run);
+      transition.finished?.catch(() => {});
     } catch {
-      resetDurationVar();
-      fallback();
+      run();
     }
   },
   scrollTo: (options) => {

@@ -13,7 +13,6 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   configureRouter({
     isAnimated: false,
-    animationDuration: undefined,
     maxCacheSize: 100,
     defaultStaleTime: undefined,
     defaultRetry: undefined,

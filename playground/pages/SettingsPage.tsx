@@ -35,8 +35,6 @@ const SettingsPage = () => {
 		setAnimationDuration,
 		maxCacheSize,
 		setMaxCacheSize,
-		showStatusBadge,
-		setShowStatusBadge,
 		defaultPrefetch,
 		setDefaultPrefetch,
 		minLoaderDuration,
@@ -95,7 +93,7 @@ const SettingsPage = () => {
 									value={animationDuration ?? 500}
 									disabled={!isAnimated}
 									onChange={setAnimationDuration}
-									label={v => `${v}ms`}
+									label={v => animationDuration === undefined ? 'Browser default' : `${v}ms`}
 									labelAlwaysOn
 									thumbLabel="Animation duration in milliseconds"
 								/>
@@ -106,8 +104,8 @@ const SettingsPage = () => {
 						</div>
 					</div>
 					<p className="pg-hint">
-						Switch on animated route transitions. The slider sets the duration for the next navigation;
-						reset returns to the browser default.
+						Switch on animated route transitions. The slider sets a CSS variable on the document root
+						for the next navigation. Reset restores the browser default.
 					</p>
 				</div>
 				<div className="pg-card">
@@ -151,19 +149,6 @@ const SettingsPage = () => {
 						navigation. This setting holds the loading state for at least the given time, so the fallback
 						never blinks. Try a high value and navigate to a fast route: the skeleton above previews the
 						delay.
-					</p>
-				</div>
-				<div className="pg-card">
-					<h2>Show status badge</h2>
-					<div className="pg-row">
-						<Switch
-							label="show badge"
-							checked={showStatusBadge}
-							onChange={e => setShowStatusBadge(e.currentTarget.checked)}
-						/>
-					</div>
-					<p className="pg-hint">
-						Shows the current route status in the footer badge: idle, pending, active, optimistic, or error.
 					</p>
 				</div>
 			</div>

@@ -32,7 +32,6 @@ export const Router = ({
   errorFallback,
   maxCacheSize,
   isAnimated,
-  animationDuration,
   defaultRetry,
   defaultStaleTime,
   defaultExternalCache,
@@ -78,7 +77,6 @@ export const Router = ({
       Object.fromEntries(
         Object.entries({
           isAnimated,
-          animationDuration,
           defaultRetry,
           defaultStaleTime,
           defaultExternalCache,
@@ -99,7 +97,6 @@ export const Router = ({
     // renders) with the same values for no reason.
   }, [
     isAnimated,
-    animationDuration,
     defaultRetry,
     defaultStaleTime,
     defaultExternalCache,

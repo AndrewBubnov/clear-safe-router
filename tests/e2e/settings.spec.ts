@@ -24,6 +24,44 @@ test('animated transitions toggle enables the duration controls', async ({ page 
 	await expect(slider).toHaveAttribute('aria-valuenow', '500');
 });
 
+test('duration slider and reset apply to the native page transition', async ({ page }) => {
+	await page.addInitScript(() => {
+		const durations: number[][] = [];
+		Object.assign(window, { pageTransitionDurations: durations });
+		const start = document.startViewTransition.bind(document);
+		document.startViewTransition = (update) => {
+			const transition = start(update);
+			void transition.ready.then(() => {
+				const pageAnimations = document.getAnimations().flatMap(({ effect }) =>
+					effect instanceof KeyframeEffect && effect.pseudoElement?.endsWith('(page)')
+						? [effect.getComputedTiming().duration]
+						: [],
+				);
+				durations.push([...new Set(pageAnimations.map(Number))]);
+			}, () => {});
+			return transition;
+		};
+	});
+	const durations = () => page.evaluate(() =>
+		(window as Window & { pageTransitionDurations: number[][] }).pageTransitionDurations,
+	);
+	await page.goto('/playground/settings');
+	await page.getByLabel('animated transitions').press('Space');
+	const slider = page.getByRole('slider', { name: 'Animation duration in milliseconds' });
+	await slider.press('ArrowRight');
+
+	const cacheLink = nav(page).getByRole('link', { name: 'Cache', exact: true });
+	await cacheLink.click();
+	const customDuration = [510];
+	await expect.poll(durations).toEqual([customDuration]);
+
+	await page.getByLabel('Settings', { exact: true }).click();
+	await expect.poll(durations).toEqual([customDuration, customDuration]);
+	await page.getByRole('button', { name: 'Reset' }).click();
+	await cacheLink.click();
+	await expect.poll(durations).toEqual([customDuration, customDuration, [250]]);
+});
+
 test('cache size setting applies to the cache page', async ({ page }) => {
 	await page.goto('/playground/settings');
 	const slider = page.getByRole('slider', { name: 'Maximum number of cached loader entries' });
@@ -74,15 +112,11 @@ test('prefetch strategy switches with Mantine segmented control', async ({ page 
 	await expect(auto).not.toBeChecked();
 });
 
-test('status badge setting hides and restores the badge', async ({ page }) => {
+test('status badge is always visible and reflects the route status', async ({ page }) => {
 	await page.goto('/playground/settings');
-	const toggle = page.getByLabel('show badge');
 
-	await expect(page.locator('.status-badge')).toBeVisible();
-
-	await toggle.uncheck();
-	await expect(page.locator('.status-badge')).toHaveCount(0);
-
-	await toggle.check();
-	await expect(page.locator('.status-badge')).toBeVisible();
+	await expect(page.getByLabel('show badge')).toHaveCount(0);
+	const badge = page.locator('.status-badge');
+	await expect(badge).toBeVisible();
+	await expect(badge).toHaveText('active');
 });

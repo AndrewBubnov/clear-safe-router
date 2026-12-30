@@ -34,7 +34,6 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   configureRouter({
     isAnimated: false,
-    animationDuration: undefined,
     maxCacheSize: 100,
     defaultStaleTime: undefined,
     defaultRetry: undefined,
@@ -456,7 +455,7 @@ describe('navigate parity (original navigate.test.ts)', () => {
       lateCallback = callback;
       return { ready: Promise.resolve(), finished: Promise.resolve() };
     }) as unknown as Document['startViewTransition']);
-    configureRouter({ isAnimated: true, animationDuration: 200 });
+    configureRouter({ isAnimated: true });
 
     let resolved = false;
     const navigation = navigate('/b').then(() => { resolved = true; });

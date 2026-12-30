@@ -112,10 +112,7 @@ const commitNow = (
       }
       guard?.signal.addEventListener("abort", settle, { once: true });
       try {
-        env.startViewTransition!(
-          transitionWrite,
-          routerConfig.animationDuration,
-        );
+        env.startViewTransition!(transitionWrite);
       } catch {
         transitionWrite();
       }

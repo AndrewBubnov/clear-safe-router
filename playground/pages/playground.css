@@ -1633,3 +1633,8 @@ div[class*='inline-flex'] {
 .pg-anim-icon-inline svg {
 	display: block;
 }
+
+/* Shell sets the override on the document root. Reset restores the browser rule. */
+::view-transition-group(page) {
+	animation-duration: var(--page-transition-duration, revert);
+}

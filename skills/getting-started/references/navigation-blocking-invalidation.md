@@ -215,11 +215,12 @@ browser history so Back restores the scroll position of the previous entry; the
 
 ## View transitions (adapter extra)
 
-`isAnimated` / `animationDuration` on `<Router>` wrap navigations in a
-`document.startViewTransition` when the env provides one, with a CSS-variable
-transition duration set per navigation. If the update callback never fires,
-navigation commits after a 1-second fallback timeout; a late or repeated
-callback is ignored.
+`isAnimated` on `<Router>` wraps navigations in a `document.startViewTransition`
+when the env provides one. Name your own wrapper (e.g.
+`viewTransitionName: 'page'`) and set the duration in CSS via
+`::view-transition-group(page)`. If the update callback never fires, navigation
+commits after a 1-second fallback timeout; a late or repeated callback is
+ignored.
 
 ## Guardrails
 
