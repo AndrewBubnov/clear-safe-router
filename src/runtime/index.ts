@@ -94,13 +94,13 @@ if (existingOnPrefetch?.__warmsLazyChunks) {
   routerConfig.onPrefetch = warmLazyChunks;
 }
 // The dev signal is an adapter concern: the core stays Vite-free. Library
-// convention — `process.env.NODE_ENV`, NOT `import.meta.env.DEV`: the latter
-// is statically replaced by THIS package's lib build (baked `false` for every
-// consumer), while NODE_ENV is replaced by the consumer's own bundler with the
-// consumer's mode. The typeof guard keeps raw-ESM browser imports from
-// crashing; without a bundler there is no process, and warnings stay off.
-const isDevBuild =
-  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
+// convention — bare `process.env.NODE_ENV`, NOT `import.meta.env.DEV`: the
+// latter is statically replaced by THIS package's lib build (baked `false` for
+// every consumer), while NODE_ENV is replaced by the consumer's own bundler
+// with the consumer's mode. Any guard wrapper (typeof/try/catch) defeats the
+// minifier's fold of the dev-warning sites; unbundled native-ESM/CDN without
+// a process global throws at load instead.
+const isDevBuild = process.env.NODE_ENV !== "production";
 routerConfig.warnOnUnmatchedRoutes = isDevBuild;
 routerConfig.warnOnHiddenChildren = isDevBuild;
 
