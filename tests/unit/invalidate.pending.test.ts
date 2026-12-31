@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
-import { snapshot } from '../../src/core/state';
+import { cache, snapshot } from '../../src/core/state';
 import { configureRouter } from '../../src/core/config';
 import { invalidate, navigate, resetRouterState, setRouterConfig } from '../../src/core/actions';
 
@@ -86,8 +86,10 @@ describe('invalidate during a pending navigation', () => {
     expect(calls).toBe(1);
     expect(result[0]).toMatchObject({ path: '/slow', data: 'nav data', error: null });
     expect(snapshot().data.get('/slow|/slow')).toBe('nav data');
-    expect(snapshot().status).toBe('active');
-  });
+		expect(snapshot().status).toBe('active');
+		// The joined refresh must leave the entry stale, so the next visit refetches.
+		expect(cache.get('/slow|/slow')?.staleTime).toBe(0);
+	});
 
   it('a chained retry right after a failed revalidation starts a fresh run', async () => {
     let calls = 0;

@@ -42,6 +42,7 @@ import {
   runLoader,
   syncEntryGc,
   clearCacheAndFlights,
+  syncCacheSnapshot,
   SUPERSEDED,
 } from "./cache";
 import {
@@ -433,6 +434,14 @@ const revalidateLocations = async (
             flight.reason === "navigation"
           ) {
             value = await flight.promise;
+            // The joined navigation load may have replaced the entry. Keep its
+            // data, but never serve it as fresh if the navigation is cancelled.
+            const joined = cache.get(key);
+            if (joined) {
+              joined.staleTime = 0;
+              joined.prefetchedUntil = undefined;
+              syncCacheSnapshot();
+            }
           } else {
             // Prefetch and background flights keep the original semantics: the
             // stale result is awaited, then a fresh forced refetch runs. A
