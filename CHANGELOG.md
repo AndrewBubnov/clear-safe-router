@@ -31,10 +31,26 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Fixed
 
-- **Non-`Error` loader throws are normalized.** `runLoader` normalizes thrown
-  values via `toError(error)`, so falsy throws (`false`, `null`, `''`) and
-  other non-`Error` rejections arrive as `Error` instances in both
-  `shouldRetry` and callers (real `Error` instances pass through by identity).
+- **Non-`Error` throws are hardened at user-code boundaries.** `toError`
+  passes `Error` instances through by identity, wraps strings directly, and
+  falls back to `Unknown error` when `String(value)` itself throws — so guard,
+  loader, and action failures always reach truthiness checks as real `Error`
+  objects.
+- **Blockers decide once per history traversal with the fully-shaped target.**
+  `loadLocation` is the single decision point: the predicate receives
+  `nextLocation` with `prevLocation` attached, and `handlePopState` only
+  compensates a refused traversal instead of evaluating a second, differently
+  shaped location (which could desync history from the screen). Confirmed
+  Back/Forward replay bypasses are scoped to the expected URL and entry index,
+  so an unrelated traversal during the confirmation window still gets its own
+  verdict.
+- **Function return values from actions reach state untouched.**
+  `useRouteActionState` and `useSubmitAction` wrap results in `() => result`
+  before `setData`, so React does not invoke a returned function as a state
+  updater.
+- **Dev warnings fold away in production builds.** The React adapter reads
+  bare `process.env.NODE_ENV` once at load, so consumer bundlers can fold the
+  dev-warning sites out of production bundles.
 - **Bounded scroll storage and allocation-free LRU eviction.** `scrollMap` now
   refreshes recency on update and evicts oldest entries past
   `routerConfig.maxCacheSize`. Cache eviction computes `activeKeys` once and
