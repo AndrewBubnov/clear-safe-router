@@ -89,7 +89,7 @@ const commitNow = (
   if (!isLive()) return;
   const env = getRouterEnv();
   if (!fromPop && routerConfig.isAnimated && env.startViewTransition) {
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       let settled = false;
       const settle = () => {
         if (settled) return;
@@ -100,7 +100,13 @@ const commitNow = (
       };
       const transitionWrite = () => {
         if (settled) return;
-        write();
+        try {
+          write();
+        } catch (error) {
+          settle();
+          reject(error);
+          return;
+        }
         settle();
       };
       const fallbackTimer = setTimeout(
@@ -191,6 +197,10 @@ export const loadLocation = async (
   if (!options.bypassBlocker && !options.blockerChecked) {
     if (applyBlockerDecision(nextLocation, options)) return { blocked: true };
   }
+  // Keep the committed screen so a rejected history write can roll back to it.
+  const originSnapshot = snapshotGetter();
+  const originData = new Map(dataStore.getState());
+  let commitFailure: unknown;
   const seq = ++navigationSeqRef.current;
   activeControllerRef.current?.abort();
   const controller = new AbortController();
@@ -430,13 +440,21 @@ export const loadLocation = async (
       committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
       emit();
     } else {
-      const pendingCommit = commitNow(committedSnapshot, options.replace, false, {
-        seq,
-        signal: controller.signal,
-      });
-      if (pendingCommit) {
-        await pendingCommit;
+      try {
+        const pendingCommit = commitNow(committedSnapshot, options.replace, false, {
+          seq,
+          signal: controller.signal,
+        });
+        if (pendingCommit) await pendingCommit;
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
+      } catch (error) {
+        commitFailure = error;
+        if (seq === navigationSeqRef.current) {
+          setSnapshot(originSnapshot);
+          dataStore.setState(new Map(originData));
+          emit();
+        }
+        throw error;
       }
     }
     // afterLoad is a successful-navigation hook: a navigation that committed
@@ -474,6 +492,7 @@ export const loadLocation = async (
     schedulePolling(matches, location);
     scheduleGc(matches, location);
   } catch (error) {
+    if (commitFailure !== undefined && error === commitFailure) throw error;
     if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
     if (error instanceof RedirectLoopError)
       console.error(`[clear-safe-router] ${error.message}`);
@@ -498,13 +517,21 @@ export const loadLocation = async (
       emit();
       scheduleGc(matches, location);
     } else {
-      const pendingCommit = commitNow(errorSnapshot, options.replace, false, {
-        seq,
-        signal: controller.signal,
-      });
-      if (pendingCommit) {
-        await pendingCommit;
+      try {
+        const pendingCommit = commitNow(errorSnapshot, options.replace, false, {
+          seq,
+          signal: controller.signal,
+        });
+        if (pendingCommit) await pendingCommit;
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
+      } catch (error) {
+        commitFailure = error;
+        if (seq === navigationSeqRef.current) {
+          setSnapshot(originSnapshot);
+          dataStore.setState(new Map(originData));
+          emit();
+        }
+        throw error;
       }
       schedulePolling(matches, location);
       // Arm GC for the outgoing entries on this error path too: the error

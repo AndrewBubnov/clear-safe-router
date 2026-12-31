@@ -85,6 +85,36 @@ describe('CRR 3.2.1–4.0.0 React adapter sync', () => {
     ));
   });
 
+  it('leaves external links to the browser', async () => {
+    const navigateSpy = vi.spyOn(routerRuntime, 'navigate');
+    const prefetchSpy = vi.spyOn(routerRuntime, 'prefetch').mockResolvedValue();
+    const beforeNavigate = vi.fn();
+    const tree = root([
+      node('/', '/', {
+        component: () => (
+          <>
+            <Link toRaw="https://example.com/x" beforeNavigate={beforeNavigate}>External</Link>
+            <Link toRaw="//example.com/x" beforeNavigate={beforeNavigate}>Protocol</Link>
+          </>
+        ),
+      }),
+    ]);
+    renderAt('/', tree);
+    await screen.findByText('External');
+    const suppress = (event: Event) => event.preventDefault();
+    document.addEventListener('click', suppress);
+    try {
+      fireEvent.click(screen.getByText('External'));
+      fireEvent.click(screen.getByText('Protocol'));
+    } finally {
+      document.removeEventListener('click', suppress);
+    }
+    expect(beforeNavigate).not.toHaveBeenCalled();
+    // Only the router's initial boot navigation may run.
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(prefetchSpy).not.toHaveBeenCalled();
+  });
+
   it('useSubmitAction skips stale callbacks and does not reset the form on a stale success', async () => {
     let releaseFirst!: () => void;
     const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });

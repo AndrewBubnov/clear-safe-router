@@ -328,6 +328,34 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     expect(snapshot().location.pathname).toBe('/a');
   });
 
+  it('restores the committed screen when history rejects navigation', async () => {
+    const base = createMemoryEnv('/');
+    const error = new Error('history rejected');
+    let rejectPush = false;
+    const env = {
+      ...base,
+      push: (url: string, state: unknown) => {
+        if (rejectPush) throw error;
+        base.push(url, state);
+      },
+    };
+    const afterLoad = vi.fn();
+    const routes = node('__root__', '/', {}, [
+      node('/', '/'),
+      node('/target', '/target', { loader: async () => 'target', afterLoad }),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/');
+    const origin = snapshot();
+    rejectPush = true;
+    await expect(navigate('/target')).rejects.toBe(error);
+    expect(snapshot()).toBe(origin);
+    expect(snapshot().location.pathname).toBe('/');
+    expect(snapshot().status).toBe('active');
+    expect(afterLoad).not.toHaveBeenCalled();
+  });
+
   it('supports configurable defaultRetry with shouldRetry', async () => {
     configureRouter({
       defaultRetry: {

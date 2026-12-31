@@ -57,6 +57,8 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     }
   })();
   const targetPath = resolved ? `${resolved.pathname}${resolved.search}` : "";
+  // External URLs belong to the browser: never intercept or prefetch them.
+  const external = resolved ? /^(?:https?:)?\/\//i.test(resolved.pathname) : false;
   const prefetchTarget = state !== undefined ? { toRaw: targetPath, state } : targetPath;
   const prefetchTargetRef = useRef(prefetchTarget);
   prefetchTargetRef.current = prefetchTarget;
@@ -74,7 +76,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     // An unresolvable target has no path to prefetch: targetPath is "" here,
     // and prefetching it would run the root index guards/loaders for a link
     // that renders disabled.
-    if (!resolved) return;
+    if (!resolved || external) return;
     if (strategy === 'render') {
       // The effect owns the render-prefetch attempt: teardown (unmount or a
       // changed target) aborts the in-flight guard/loader work.
@@ -109,12 +111,13 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
   // on every parent re-render - cancelling a pending hover timer that no
   // future mouseEnter would re-arm.
   useEffect(() => {
-    if (!resolved || strategy !== 'hover') return;
+    if (!resolved || external || strategy !== 'hover') return;
     return () => { if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current); };
-  }, [strategy, targetPath]);
+  }, [strategy, targetPath, external]);
   const onClick: MouseEventHandler<HTMLAnchorElement> = async event => {
     onClickProp?.(event);
     if (!resolved) { event.preventDefault(); return; }
+    if (external) return;
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (target && target !== '_self') return;
     if (download !== undefined) return;
@@ -131,7 +134,7 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
   };
   const onMouseEnter = (event: MouseEvent<HTMLAnchorElement>) => {
     onMouseEnterProp?.(event);
-    if (!resolved || resolveStrategy() !== 'hover') return;
+    if (!resolved || external || resolveStrategy() !== 'hover') return;
     const delay = hoverPrefetchDelay ?? routerConfig.defaultHoverPrefetchDelay;
     if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current);
     hoverTimeout.current = window.setTimeout(() => { void routerRuntime.prefetch(prefetchTargetRef.current); }, delay);
