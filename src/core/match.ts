@@ -202,7 +202,24 @@ export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Re
   // input (String()-ified) — schema routes canonicalize before this call.
   return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search as string | WritableSearch) : split.search, state: target.state };
 };
-export const toError = (error: unknown) => error instanceof Error ? error : new Error(String(error));
+/**
+ * Normalize an arbitrary thrown value at a user-code boundary (guard, loader,
+ * action) into a real Error. JavaScript allows throwing anything —
+ * `Promise.reject()`, `throw null/false/''` — and downstream code decides
+ * "did it fail?" by truthiness, so a falsy throw would otherwise read as
+ * success. Errors pass through by identity; everything else is wrapped by its
+ * String() form. Never throws itself: a hostile toString falls back to a
+ * generic message.
+ */
+export const toError = (error: unknown): Error => {
+  if (error instanceof Error) return error;
+  if (typeof error === 'string') return new Error(error);
+  try {
+    return new Error(String(error));
+  } catch {
+    return new Error('Unknown error');
+  }
+};
 /** Pathname identity for location comparisons: routes match by segments
  * (`splitPath` ignores trailing/duplicate slashes), so `/clients` and
  * `/clients/` are the same location even though the authored strings differ
