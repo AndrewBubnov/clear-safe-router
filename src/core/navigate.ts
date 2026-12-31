@@ -8,6 +8,7 @@ import {
   cache,
   committedLocationRef,
   committedHistoryIndexRef,
+  confirmedPopBypassRef,
   contextStore,
   dataStore,
   loaderErrors,
@@ -126,6 +127,42 @@ export const commit = (
   fromPop = false,
   guard?: { seq: number; signal: AbortSignal },
 ): Promise<void> => commitNow(next, replace, fromPop, guard) ?? Promise.resolve();
+/** `prevLocation` is threaded explicitly on guard redirects (the attempted URL);
+ * otherwise it is the last committed location, or absent before the first one.
+ * It is a flat projection (pathname + search only) — a pointer, not a history chain. */
+export const withPrevLocation = (
+  location: RouterLocation,
+  explicitPrev?: { pathname: string; search: string },
+) => {
+  const from = explicitPrev ?? committedLocationRef.current;
+  const prevLocation = from ? { pathname: from.pathname, search: from.search } : undefined;
+  const nextLocation: RouterLocation = prevLocation ? { ...location, prevLocation } : { ...location };
+  return { from, nextLocation };
+};
+/** The single blocker decision for an attempt: evaluates the mounted predicate
+ * with the fully-shaped nextLocation (prevLocation attached), or falls back to
+ * the armed state when no owner is mounted. A refused attempt becomes sticky
+ * until process()/reset() and keeps the first target. */
+export const applyBlockerDecision = (
+  nextLocation: RouterLocation,
+  options: { replace?: boolean; traversalDelta?: number },
+): boolean => {
+  const currentBlockerState = blockerStateStore.getState();
+  if (currentBlockerState === "blocked") return true;
+  const evaluator = blockerEvaluatorRef.current;
+  const shouldBlock = evaluator
+    ? evaluator(nextLocation)
+    : currentBlockerState === "charged";
+  if (!shouldBlock) return false;
+  blockerStateStore.setState("blocked");
+  blockedTargetStore.setState(nextLocation);
+  blockedMetaRef.current = {
+    replace: options.replace,
+    delta: options.traversalDelta,
+  };
+  emit();
+  return true;
+};
 export const loadLocation = async (
   location: RouterLocation,
   options: {
@@ -134,38 +171,30 @@ export const loadLocation = async (
     prevLocation?: { pathname: string; search: string };
     redirectDepth?: number;
     bypassBlocker?: boolean;
+    /** The caller (popstate) already ran the single blocker decision for this
+     * attempt; redirects do not inherit this flag and are evaluated normally. */
+    blockerChecked?: boolean;
+    /** Original traversal delta (already negated) for a popstate attempt, so a
+     * blocked traversal can be replayed by `processBlockedTarget()`. */
+    traversalDelta?: number;
   } = {},
-) => {
+): Promise<{ blocked: boolean }> => {
   // Scroll is captured for the page the user actually SAW: during a redirect
   // chain the snapshot already holds the pending (never rendered) URL, so the
   // committed location is the truthful key. Without this, every hop of a
   // redirect chain would litter the map with never-rendered entries.
   if (!options.fromPop) captureScroll(committedLocationRef.current ?? snapshotGetter().location);
-  if (!options.bypassBlocker) {
-    const currentBlockerState = blockerStateStore.getState();
-    if (currentBlockerState === "blocked") return;
-    const evaluator = blockerEvaluatorRef.current;
-    const shouldBlock = evaluator
-      ? evaluator(location)
-      : currentBlockerState === "charged";
-    if (shouldBlock) {
-      blockerStateStore.setState("blocked");
-      blockedTargetStore.setState(location);
-      blockedMetaRef.current = { replace: options.replace };
-      emit();
-      return;
-    }
+  const { from, nextLocation } = withPrevLocation(location, options.prevLocation);
+  // Single blocker decision for every attempt, including popstate traversals:
+  // the predicate sees the fully-shaped nextLocation (with prevLocation), and
+  // the history handler only compensates a refused traversal.
+  if (!options.bypassBlocker && !options.blockerChecked) {
+    if (applyBlockerDecision(nextLocation, options)) return { blocked: true };
   }
   const seq = ++navigationSeqRef.current;
   activeControllerRef.current?.abort();
   const controller = new AbortController();
   activeControllerRef.current = controller;
-  // `prevLocation` is threaded explicitly on guard redirects (the attempted URL);
-  // otherwise it is the last committed location, or absent before the first one.
-  // It is a flat projection (pathname + search only) — a pointer, not a history chain.
-  const from = options.prevLocation ?? committedLocationRef.current;
-  const prevLocation = from ? { pathname: from.pathname, search: from.search } : undefined;
-  const nextLocation: RouterLocation = prevLocation ? { ...location, prevLocation } : { ...location };
   const matches = matchRoutes(location.pathname, location, routesRef.current);
   if (
     routerConfig.warnOnUnmatchedRoutes &&
@@ -221,7 +250,7 @@ export const loadLocation = async (
       for (const match of matches)
         if (match.route.options.beforeLoad) hooks.push({ hook: match.route.options.beforeLoad as BeforeLoadHook, match });
       for (const { hook, match } of hooks) {
-        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
         let redirected: RouterLocation | undefined;
         try {
           await hook({
@@ -291,7 +320,7 @@ export const loadLocation = async (
         }
         if (redirected) {
           if (seq !== navigationSeqRef.current || controller.signal.aborted)
-            return;
+            return { blocked: false };
           // The user tried to reach `location` — after a redirect that attempted
           // URL stays `prevLocation` (e.g. for a "back to the page you wanted" link).
           await loadLocation(redirected, {
@@ -300,7 +329,7 @@ export const loadLocation = async (
             redirectDepth: (options.redirectDepth ?? 0) + 1,
             bypassBlocker: options.bypassBlocker,
           });
-          return;
+          return { blocked: false };
         }
       }
     }
@@ -309,7 +338,7 @@ export const loadLocation = async (
     // route would otherwise mount its component while async guards are still
     // running and could still reject or redirect.
     if (!guardFailed) {
-      if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+      if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
       // Publish the intermediate snapshot only after guards pass. Skip an
       // active target snapshot when a real view transition will run: updating
       // the UI before its update callback would bypass the transition.
@@ -328,7 +357,7 @@ export const loadLocation = async (
         emit();
       }
       for (const match of matches) {
-        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
         // The schema contract is enforced on the commit path even for a fresh
         // cache hit: garbage in the URL is a route error (D5), not a silent
         // stale render. The value is not threaded into the loader — loaders keep
@@ -363,7 +392,7 @@ export const loadLocation = async (
             value = await runLoader(match, location, controller.signal);
           }
           if (seq !== navigationSeqRef.current || controller.signal.aborted)
-            return;
+            return { blocked: false };
           if (match.route.options.loader)
             data.set(routeKey(match.route, location), value);
           loaderErrors.delete(match.route.id);
@@ -377,7 +406,7 @@ export const loadLocation = async (
         }
       }
     } // end of the loader phase (skipped entirely when a beforeLoad guard failed)
-    if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+    if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
     // An invalidate that landed while this navigation was pending refreshed
     // the cache without touching the pending snapshot. Adopt any fresher
     // cache values for the keys this navigation carries, so the commit does
@@ -407,7 +436,7 @@ export const loadLocation = async (
       });
       if (pendingCommit) {
         await pendingCommit;
-        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
       }
     }
     // afterLoad is a successful-navigation hook: a navigation that committed
@@ -441,11 +470,11 @@ export const loadLocation = async (
     // the time a slow afterLoad finishes, a newer navigation may have armed
     // its own polling/GC, and scheduling here would clear that timer and
     // treat the live route's cache entries as inactive for GC.
-    if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+    if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
     schedulePolling(matches, location);
     scheduleGc(matches, location);
   } catch (error) {
-    if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+    if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
     if (error instanceof RedirectLoopError)
       console.error(`[clear-safe-router] ${error.message}`);
     const fallback = matches.at(-1);
@@ -475,7 +504,7 @@ export const loadLocation = async (
       });
       if (pendingCommit) {
         await pendingCommit;
-        if (seq !== navigationSeqRef.current || controller.signal.aborted) return;
+        if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
       }
       schedulePolling(matches, location);
       // Arm GC for the outgoing entries on this error path too: the error
@@ -484,6 +513,7 @@ export const loadLocation = async (
       scheduleGc(matches, location);
     }
   }
+  return { blocked: false };
 };
 /** Runs the beforeLoad guard chain (parent → leaf) for prefetch purposes only.
  * Returns whether real navigation would reach this route, plus a LOCAL context:
@@ -596,6 +626,8 @@ export const stopPolling = () => {
  * after the fact. Wired into the React adapter's <Router> unmount cleanup:
  * without it, a navigation pending at unmount would still land afterwards. */
 export const cancelInFlight = () => {
+  confirmedPopBypassRef.current?.cancel();
+  confirmedPopBypassRef.current = undefined;
   navigationSeqRef.current++;
   activeControllerRef.current?.abort();
   stopPolling();

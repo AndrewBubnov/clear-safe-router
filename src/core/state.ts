@@ -68,9 +68,18 @@ export const blockerEvaluatorRef: {
   current: ((nextLocation: RouterLocation) => boolean) | undefined;
 } = { current: undefined };
 /** One-shot hook allowing a confirmed Back/Forward replay popstate to pass the
- * blocker and letting `processBlockedTarget()` await the resulting navigation. */
+ * blocker and letting `processBlockedTarget()` await the resulting navigation.
+ * The expected URL and entry index scope it to its own traversal: an unrelated
+ * popstate during the confirmation window is evaluated normally. */
 export const confirmedPopBypassRef: {
-  current: { onPop: (work: Promise<void>) => void; cancel: () => void } | undefined;
+  current:
+    | {
+        url: string;
+        expectedIndex?: number;
+        onPop: (work: Promise<unknown>) => void;
+        cancel: () => void;
+      }
+    | undefined;
 } = { current: undefined };
 
 // ——— subscriptions ———

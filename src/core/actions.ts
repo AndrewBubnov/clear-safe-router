@@ -59,10 +59,12 @@ import {
   splitUrl,
 } from "./match";
 import {
+  applyBlockerDecision,
   loadLocation,
   stopPolling,
   guardsAllowPrefetch,
   RedirectSignal,
+  withPrevLocation,
 } from "./navigate";
 import { captureScroll } from "./scroll";
 import { routerConfig, type BeforeLoadHook } from "./config";
@@ -775,26 +777,23 @@ export const handlePopState = () => {
   const { pathname, search, state } = env.currentLocation();
   const location = { pathname, search, state };
   const bypass = confirmedPopBypassRef.current;
-  if (bypass) confirmedPopBypassRef.current = undefined;
-  const currentBlockerState = blockerStateStore.getState();
-  if (!bypass) {
-    const evaluator = blockerEvaluatorRef.current;
-    const shouldBlock =
-      currentBlockerState === "blocked"
-        ? true
-        : evaluator
-          ? evaluator(location)
-          : currentBlockerState === "charged";
-    if (shouldBlock) {
-      const from = committedHistoryIndexRef.current;
-      const delta = from === undefined || index === undefined ? undefined : from - index;
-      if (currentBlockerState !== "blocked") {
-        blockerStateStore.setState("blocked");
-        blockedTargetStore.setState(location);
-        blockedMetaRef.current = {
-          delta: delta === undefined ? undefined : -delta,
-        };
-      }
+  const confirmed =
+    bypass !== undefined &&
+    env.currentUrl() === bypass.url &&
+    (bypass.expectedIndex === undefined ||
+      index === undefined ||
+      bypass.expectedIndex === index);
+  if (confirmed) confirmedPopBypassRef.current = undefined;
+  const from = committedHistoryIndexRef.current;
+  const delta = from === undefined || index === undefined ? undefined : from - index;
+  const traversalDelta = delta === undefined ? undefined : -delta;
+  // Single blocker decision for the traversal: the predicate sees the
+  // fully-shaped nextLocation (with prevLocation); on a refusal this handler
+  // only compensates the history move. Runs synchronously so a blocked Back /
+  // Forward restores history before the caller returns.
+  if (!confirmed) {
+    const { nextLocation } = withPrevLocation(location);
+    if (applyBlockerDecision(nextLocation, { traversalDelta })) {
       const url = `${committed.pathname}${committed.search}`;
       if (delta === 0) {
         if (env.currentUrl() !== url) env.replace(url, committed.state);
@@ -808,8 +807,13 @@ export const handlePopState = () => {
       return;
     }
   }
-  const work = loadLocation(location, { fromPop: true, bypassBlocker: !!bypass });
-  bypass?.onPop(work);
+  const work = loadLocation(location, {
+    fromPop: true,
+    bypassBlocker: confirmed,
+    blockerChecked: !confirmed,
+    traversalDelta,
+  });
+  if (confirmed) bypass?.onPop(work);
   return work;
 };
 
@@ -865,8 +869,12 @@ export const processBlockedTarget = async () => {
         clearTimeout(timer);
         resolveDone();
       };
+      const fromIndex = env.historyIndex?.();
       const hook = {
-        onPop: (work: Promise<void>) => {
+        url: `${target.pathname}${target.search}`,
+        expectedIndex:
+          fromIndex === undefined ? undefined : fromIndex + delta,
+        onPop: (work: Promise<unknown>) => {
           void work.then(finish, finish);
         },
         cancel: finish,
