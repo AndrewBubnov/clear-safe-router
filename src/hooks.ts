@@ -88,7 +88,10 @@ export const useRouteActionState = (name: string, routeId?: string) => {
       setError(null);
       try {
         const result = await submitRouteAction(name, input, routeId);
-        if (isCurrent()) setData(result);
+        // Wrap in an updater: a function result is a legal `unknown` payload
+        // and must reach the caller untouched, never be invoked by React as a
+        // state updater.
+        if (isCurrent()) setData(() => result);
         return { data: result, error: null as Error | null };
       } catch (submitError) {
         const normalized =
@@ -287,7 +290,8 @@ export const useSubmitAction = (
     }
     activeCountRef.current--;
     if (isCurrent()) {
-      setData(result);
+      // Function result is legal action data — do not let React execute it.
+      setData(() => result);
       // Outside the action try/catch: a throwing onSuccess (e.g. analytics)
       // must not be misreported as an action error or skip the autoReset that
       // onSubmit derives from this result.
