@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Skeleton, Slider, Switch, Tooltip, Button, SegmentedControl } from '@mantine/core';
 import { Link } from 'clear-safe-router';
 import { usePlaygroundSettings } from './usePlaygroundSettings';
@@ -25,6 +25,69 @@ const SettingsLoader = ({ duration }: { duration: number | undefined }) => {
 		return () => window.clearTimeout(timeout.current);
 	}, [duration]);
 	return isLoading ? <Skeleton height={22} width={90} radius="sm" /> : null;
+};
+
+const noopSubscribe = () => () => {};
+
+const HistoryCard = () => {
+	const { useMemoryHistory, setUseMemoryHistory, memoryHistory } = usePlaygroundSettings();
+	useSyncExternalStore(
+		memoryHistory ? memoryHistory.onPopState : noopSubscribe,
+		() =>
+			memoryHistory
+				? `${memoryHistory.index()}:${memoryHistory.entries().map(entry => `${entry.pathname}${entry.search}`).join('|')}`
+				: ''
+	);
+	const entries = memoryHistory?.entries() ?? [];
+	const index = memoryHistory?.index() ?? 0;
+	return (
+		<div className="pg-card">
+			<h2>Session history</h2>
+			<div className="pg-row">
+				<Switch
+					aria-label="memory history"
+					label="memory history"
+					checked={useMemoryHistory}
+					onChange={e => setUseMemoryHistory(e.currentTarget.checked)}
+				/>
+			</div>
+			{useMemoryHistory && memoryHistory && (
+				<>
+					<div className="pg-history-stack">
+						{entries.map((entry, i) => (
+							<Button
+								key={i}
+								size="xs"
+								variant={i === index ? 'filled' : 'subtle'}
+								disabled={i === index}
+								onClick={() => memoryHistory?.go?.(i - index)}
+							>
+								{entry.pathname}
+								{entry.search}
+							</Button>
+						))}
+					</div>
+					<div className="pg-row">
+						<Button size="xs" onClick={() => memoryHistory?.back()} disabled={index === 0}>
+							Back
+						</Button>
+						<Button
+							size="xs"
+							onClick={() => memoryHistory?.forward()}
+							disabled={index === entries.length - 1}
+						>
+							Forward
+						</Button>
+					</div>
+				</>
+			)}
+			<p className="pg-hint">
+				Drive the playground on an in-memory history stack: navigate around — the address bar stays put, and
+				this card shows the stack. Browser Back/Forward leave the playground while it is on; turning it off
+				returns to the URL in the address bar.
+			</p>
+		</div>
+	);
 };
 
 const SettingsPage = () => {
@@ -151,6 +214,7 @@ const SettingsPage = () => {
 						delay.
 					</p>
 				</div>
+				<HistoryCard />
 			</div>
 			<p>
 				<Link to="/playground">← Back to playground home</Link>
