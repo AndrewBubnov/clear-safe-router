@@ -1,4 +1,4 @@
-import { Suspense, useContext, useLayoutEffect, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { Suspense, useContext, useLayoutEffect, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { restoreScrollNow, routerRuntime, useRouterSnapshot } from '../runtime';
 import { dataStore } from '../core/state';
 import { routeKey } from '../core/state';
@@ -95,12 +95,34 @@ export const Outlet = () => {
 /** Restores saved scroll positions after this route's DOM is mounted — earlier it races React's commit.
  * The effect also re-runs when the route's own cache key changes (same route object, different
  * params, e.g. /item/1 → /item/2), otherwise the restore would fire only once per mount. */
-const ScrollRestore = ({ route, restoreKey }: { route: { options: { scrollRestoration?: boolean | string[] } }; restoreKey: string }) => {
+const ScrollRestore = ({
+  route,
+  restoreKey,
+  location,
+  status,
+  keepsPreviousData,
+}: {
+  route: { options: { scrollRestoration?: boolean | string[] } };
+  restoreKey: string;
+  location: RouterSnapshot['location'];
+  status: RouterSnapshot['status'];
+  keepsPreviousData: boolean;
+}) => {
+  const kept = useRef<RouterSnapshot['location'] | null>(null);
   // Layout effect: restoring after a passive effect paints the old position
   // first — a visible jump. Before commit there is no DOM to scroll yet.
   useLayoutEffect(() => {
-    if (route.options.scrollRestoration) restoreScrollNow({ resetIfUnsaved: true });
-  }, [route, restoreKey]);
+    // Pending and final commits share the same location object. On a query
+    // change the kept page stays interactive, so its live scroll position wins.
+    if (keepsPreviousData && location.prevLocation?.pathname === location.pathname) {
+      kept.current = location;
+      return;
+    }
+    const wasKept = kept.current === location;
+    kept.current = null;
+    if ((!wasKept || status !== 'active') && route.options.scrollRestoration)
+      restoreScrollNow({ resetIfUnsaved: true });
+  }, [route, restoreKey, location, status, keepsPreviousData]);
   return null;
 };
 
@@ -169,7 +191,15 @@ export const RouteOutlet = ({ index }: { index: number }) => {
   const Layout = route.options.layout;
   const body = (
     <MatchIndex.Provider value={index}>
-      {scrollOwner && <ScrollRestore route={route} restoreKey={locationKey} />}
+      {scrollOwner && (
+        <ScrollRestore
+          route={route}
+          restoreKey={locationKey}
+          location={state.location}
+          status={state.status}
+          keepsPreviousData={state.matches.some(match => match.route.options.keepPreviousData === true)}
+        />
+      )}
       {/* The layout renders inside the depth provider so hooks declared on it
           (e.g. `useParams` in a shared layout) resolve to THIS route's level.
           While the route's loader is pending — or failed — the layout is

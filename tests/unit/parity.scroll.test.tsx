@@ -54,6 +54,40 @@ describe('useRestoreScroll parity: window scroll (original useRestoreScroll.test
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 150 }));
   });
 
+  it('preserves scrolling while a query change keeps previous data visible', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const scrollTo = vi.fn();
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });
+    const tree = root([
+      node('/list', '/list', {
+        scrollRestoration: true,
+        keepPreviousData: true,
+        component: () => <Link toRaw="/list?sort=name">Sort</Link>,
+        loader: ({ location }: { location: { search: string } }) =>
+          location.search ? pending : 'rows',
+      }),
+    ]);
+    renderAt('/list', tree);
+    const sort = await screen.findByText('Sort');
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    try {
+      setWindowScroll(400);
+      await act(async () => { sort.click(); });
+      expect(screen.getByText('Sort')).not.toBeNull();
+      setWindowScroll(1500);
+      scrollTo.mockClear();
+      await act(async () => { release(); });
+      expect(window.location.search).toBe('?sort=name');
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it('reads the scroll map fresh on every restore call', async () => {
     const scrollTo = vi.fn();
     Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });
