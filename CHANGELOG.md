@@ -31,6 +31,25 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Fixed
 
+- **Invalidated entries stay stale when a navigation takes over.** When
+  `invalidate()` joins a pending navigation flight, the entry it leaves behind
+  is demoted to stale so a cancelled navigation cannot serve it as fresh.
+- **History write failures keep the committed screen.** A rejected
+  `push`/`replace` restores the previous snapshot and rejects the navigation
+  instead of committing an error screen. `Link` no longer intercepts or
+  prefetches external `http(s)://` and `//` URLs.
+- **Scroll position survives a `keepPreviousData` query change.**
+  `ScrollRestore` leaves the scroll position alone while the kept page stays
+  interactive through a pending query refresh.
+- **Unicode routes and browser-encoded paths share one identity.** Path
+  segments, location comparison, history and `Link` targets use the
+  browser-encoded spelling, so Unicode static routes match and raw and
+  escaped parameter values share loader data and history entries.
+- **Native fragments are preserved and anchor-only moves skip routing.**
+  `browserEnv.replace` keeps a native `#hash` on a same-URL commit, and a
+  fragment-only `popstate` between state-less entries updates the history
+  index without running guards or loaders. `RouterEnv` exposes an optional
+  `hash()` for this.
 - **Non-`Error` throws are hardened at user-code boundaries.** `toError`
   passes `Error` instances through by identity, wraps strings directly, and
   falls back to `Unknown error` when `String(value)` itself throws — so guard,
