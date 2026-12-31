@@ -22,6 +22,7 @@ import {
 import { emit, isCacheFresh, runLoader, scheduleGc, SUPERSEDED, syncCacheSnapshot } from "./cache";
 import { captureScroll } from "./scroll";
 import {
+  encodePathname,
   formatSearch,
   isSameLocation,
   rawSearchParams,
@@ -185,6 +186,9 @@ export const loadLocation = async (
     traversalDelta?: number;
   } = {},
 ): Promise<{ blocked: boolean }> => {
+  // Normalize to the browser spelling once, so guards, loaders, cache keys
+  // and committed history all see the same encoded pathname.
+  location = { ...location, pathname: encodePathname(location.pathname) };
   // Scroll is captured for the page the user actually SAW: during a redirect
   // chain the snapshot already holds the pending (never rendered) URL, so the
   // committed location is the truthful key. Without this, every hop of a

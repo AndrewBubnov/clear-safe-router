@@ -10,6 +10,7 @@ import {
   routerConfig,
   snapshot,
 } from '../../src/core';
+import { isSameLocation, matchesPath } from '../../src/core/match';
 import { runLoader } from '../../src/core/cache';
 import { captureScroll } from '../../src/core/scroll';
 import { cache, scrollMap } from '../../src/core/state';
@@ -354,6 +355,44 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     expect(snapshot().location.pathname).toBe('/');
     expect(snapshot().status).toBe('active');
     expect(afterLoad).not.toHaveBeenCalled();
+  });
+
+  it('normalizes Unicode without decoding reserved or malformed escapes', () => {
+    expect(matchesPath('/café/%2F', '/caf%C3%A9/%2F', true)).toBe(true);
+    expect(matchesPath('/café/%2F', '/caf%C3%A9//', true)).toBe(false);
+    expect(isSameLocation({ pathname: '/café', search: '' }, { pathname: '/caf%C3%A9', search: '' })).toBe(true);
+    expect(isSameLocation({ pathname: '/a%252Fb', search: '' }, { pathname: '/a%2Fb', search: '' })).toBe(false);
+  });
+
+  it('matches static Unicode routes on reload and reuses the browser entry', async () => {
+    const path = '/счета';
+    const env = createMemoryEnv(encodeURI(path));
+    const routes = node('__root__', '/', {}, [node(path, path)]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate(env.currentLocation());
+    expect(snapshot().matches.at(-1)?.route.path).toBe(path);
+    const length = env.entries().length;
+    await navigate({ pathname: path, search: '', state: { page: 2 } });
+    expect(env.entries().length).toBe(length);
+    expect(env.currentLocation().state).toEqual({ page: 2 });
+  });
+
+  it('shares loader data and history between raw and escaped parameter values', async () => {
+    const loader = vi.fn(async () => 'user');
+    const env = createMemoryEnv('/');
+    const routes = node('__root__', '/', {}, [
+      node('/u/:name', '/u/:name', { loader, staleTime: 60000 }),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    const path = '/u/José Silva';
+    await navigate(path);
+    const length = env.entries().length;
+    await navigate({ pathname: path, search: '' });
+    await navigate({ pathname: encodeURI(path), search: '' });
+    expect(loader).toHaveBeenCalledOnce();
+    expect(env.entries().length).toBe(length);
   });
 
   it('supports configurable defaultRetry with shouldRetry', async () => {

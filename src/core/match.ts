@@ -31,7 +31,12 @@ export const canonicalSearch = (search: string) => {
   canonicalSearchCache.set(search, canonical);
   return canonical;
 };
-export const splitPath = (value: string) => value.split('/').filter(Boolean);
+// Match the browser spelling without re-encoding existing escapes such as %2F.
+export const encodePathname = (path: string) =>
+  path.replace(/[ \u0080-\uD7FF\uE000-\u{10FFFF}]+/gu, encodeURIComponent);
+// Path segments always use the browser-encoded spelling, so Unicode route
+// patterns, raw navigate targets and encoded history paths share one identity.
+export const splitPath = (value: string) => encodePathname(value).split('/').filter(Boolean);
 export const splitLocation = (value: string) => {
   // A `#hash` is not route identity: `navigate('/x#y')` must match `/x`, not
   // fail with a literal '#y' segment in the pathname.
@@ -200,7 +205,7 @@ export const resolveTarget = (target: { to?: string; toRaw?: string; params?: Re
   const split = splitLocation(target.toRaw ?? interpolate(target.to ?? '/', target.params));
   // Non-scalar values in a free-form record degrade like any formatSearch
   // input (String()-ified) — schema routes canonicalize before this call.
-  return { pathname: split.pathname, search: target.search !== undefined ? formatSearch(target.search as string | WritableSearch) : split.search, state: target.state };
+  return { pathname: encodePathname(split.pathname), search: target.search !== undefined ? formatSearch(target.search as string | WritableSearch) : split.search, state: target.state };
 };
 /**
  * Normalize an arbitrary thrown value at a user-code boundary (guard, loader,
@@ -228,7 +233,8 @@ export const toError = (error: unknown): Error => {
 export const canonicalPathname = (pathname: string) =>
   pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 export const isSameLocation = (a: RouterLocation, b: RouterLocation) =>
-  canonicalPathname(a.pathname) === canonicalPathname(b.pathname) && canonicalSearch(a.search) === canonicalSearch(b.search);
+  canonicalPathname(encodePathname(a.pathname)) === canonicalPathname(encodePathname(b.pathname)) &&
+  canonicalSearch(a.search) === canonicalSearch(b.search);
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>(resolve => {
     if (signal?.aborted) { resolve(); return; }
