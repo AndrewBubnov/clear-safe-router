@@ -31,6 +31,12 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Fixed
 
+- **Polling resumes when a navigation restores the previous screen.** A failed
+  history write or a blocked guard redirect keeps the previous screen and
+  re-arms its poll timer.
+- **Optimistic navigation preserves live scroll.** Scroll restores once when
+  cached data appears, and a successful refresh keeps scrolling done during
+  the request. `keepPreviousData` query changes also keep live scroll.
 - **Invalidated entries stay stale when a navigation takes over.** When
   `invalidate()` joins a pending navigation flight, the entry it leaves behind
   is demoted to stale so a cancelled navigation cannot serve it as fresh.
