@@ -337,12 +337,17 @@ export const loadLocation = async (
             return { blocked: false };
           // The user tried to reach `location` — after a redirect that attempted
           // URL stays `prevLocation` (e.g. for a "back to the page you wanted" link).
-          await loadLocation(redirected, {
+          const result = await loadLocation(redirected, {
             replace: true,
             prevLocation: { pathname: location.pathname, search: location.search },
             redirectDepth: (options.redirectDepth ?? 0) + 1,
             bypassBlocker: options.bypassBlocker,
           });
+          if (result.blocked) {
+            // The redirect target was blocked, so the previous screen stays.
+            schedulePolling(originSnapshot.matches, originSnapshot.location);
+            return { blocked: true };
+          }
           return { blocked: false };
         }
       }
@@ -457,6 +462,9 @@ export const loadLocation = async (
           setSnapshot(originSnapshot);
           dataStore.setState(new Map(originData));
           emit();
+          // The failed navigation bumped the sequence and stopped the previous
+          // screen's poll timer; resume it for the restored screen.
+          schedulePolling(originSnapshot.matches, originSnapshot.location);
         }
         throw error;
       }
@@ -534,6 +542,7 @@ export const loadLocation = async (
           setSnapshot(originSnapshot);
           dataStore.setState(new Map(originData));
           emit();
+          schedulePolling(originSnapshot.matches, originSnapshot.location);
         }
         throw error;
       }

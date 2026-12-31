@@ -13,7 +13,7 @@ import {
 import { isSameLocation, matchesPath } from '../../src/core/match';
 import { runLoader } from '../../src/core/cache';
 import { captureScroll } from '../../src/core/scroll';
-import { cache, scrollMap } from '../../src/core/state';
+import { blockerEvaluatorRef, cache, scrollMap } from '../../src/core/state';
 import { loadLocation } from '../../src/core/navigate';
 import { createMemoryEnv, setupTestRouter } from '../../src/testing';
 import type { RouteMatch, RouteNode } from '../../src/core/types';
@@ -355,6 +355,62 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     expect(snapshot().location.pathname).toBe('/');
     expect(snapshot().status).toBe('active');
     expect(afterLoad).not.toHaveBeenCalled();
+  });
+
+  it('resumes polling on the previous screen after a failed history write or blocked guard redirect', async () => {
+    vi.useFakeTimers();
+    const base = createMemoryEnv('/');
+    const error = new Error('history rejected');
+    let rejectPush = false;
+    const env = {
+      ...base,
+      push: (url: string, state: unknown) => {
+        if (rejectPush) throw error;
+        base.push(url, state);
+      },
+    };
+    let redirectToLogin = false;
+    const loader = vi.fn().mockResolvedValueOnce('initial').mockResolvedValue('fresh');
+    const routes = node('__root__', '/', {}, [
+      node('/live', '/live', { loader, pollingInterval: 1000 }),
+      node('/target', '/target', {
+        beforeLoad: ({ redirect }: { redirect: (to: string) => never }) => {
+          if (redirectToLogin) return redirect('/login');
+        },
+        loader: async () => 'target',
+      }),
+      node('/login', '/login'),
+      node('/other', '/other'),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/live');
+    expect(loader).toHaveBeenCalledOnce();
+
+    rejectPush = true;
+    await expect(navigate('/target')).rejects.toBe(error);
+    rejectPush = false;
+    expect(snapshot().status).toBe('active');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(snapshot().data.get('/live|/live')).toBe('fresh');
+
+    await navigate('/other');
+    await navigate('/live');
+    loader.mockClear();
+    redirectToLogin = true;
+    blockerEvaluatorRef.current = (next) => next.pathname === '/login';
+    try {
+      await navigate('/target');
+    } finally {
+      blockerEvaluatorRef.current = undefined;
+      blockerStateStore.setState('unblocked');
+    }
+    expect(snapshot().location.pathname).toBe('/live');
+    expect(loader).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(loader).toHaveBeenCalledOnce();
+    expect(snapshot().data.get('/live|/live')).toBe('fresh');
   });
 
   it('normalizes Unicode without decoding reserved or malformed escapes', () => {
