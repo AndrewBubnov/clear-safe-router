@@ -88,6 +88,48 @@ describe('useRestoreScroll parity: window scroll (original useRestoreScroll.test
     }
   });
 
+  it('restores scroll on optimistic return only once, before the refresh completes', async () => {
+    let release!: (value: string) => void;
+    const refresh = new Promise<string>((resolve) => { release = resolve; });
+    const loader = vi.fn().mockResolvedValueOnce('cached').mockReturnValue(refresh);
+    const scrollTo = vi.fn();
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });
+    const tree = root([
+      node('/list', '/list', {
+        scrollRestoration: true,
+        optimistic: true,
+        staleTime: 0,
+        component: () => <Link toRaw="/away">Leave</Link>,
+        loader,
+      }),
+      node('/away', '/away', { component: () => <Link toRaw="/list">Return</Link> }),
+    ]);
+    renderAt('/list', tree);
+    const leave = await screen.findByText('Leave');
+    setWindowScroll(400);
+    await act(async () => { leave.click(); });
+    const back = await screen.findByText('Return');
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    try {
+      setWindowScroll(0);
+      scrollTo.mockClear();
+      await act(async () => { back.click(); });
+      expect(screen.getByText('Leave')).not.toBeNull();
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 400 }));
+
+      setWindowScroll(1500);
+      scrollTo.mockClear();
+      await act(async () => { release('fresh'); });
+      expect(loader).toHaveBeenCalledTimes(2);
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it('reads the scroll map fresh on every restore call', async () => {
     const scrollTo = vi.fn();
     Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true });

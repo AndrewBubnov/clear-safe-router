@@ -108,19 +108,18 @@ const ScrollRestore = ({
   status: RouterSnapshot['status'];
   keepsPreviousData: boolean;
 }) => {
-  const kept = useRef<RouterSnapshot['location'] | null>(null);
+  const interactiveLocation = useRef<RouterSnapshot['location'] | null>(null);
   // Layout effect: restoring after a passive effect paints the old position
   // first — a visible jump. Before commit there is no DOM to scroll yet.
   useLayoutEffect(() => {
-    // Pending and final commits share the same location object. On a query
-    // change the kept page stays interactive, so its live scroll position wins.
-    if (keepsPreviousData && location.prevLocation?.pathname === location.pathname) {
-      kept.current = location;
-      return;
-    }
-    const wasKept = kept.current === location;
-    kept.current = null;
-    if ((!wasKept || status !== 'active') && route.options.scrollRestoration)
+    // The initial and final renders of a navigation share a location object.
+    // Once the page is interactive, a successful refresh must preserve live scroll.
+    if (status === 'active' && interactiveLocation.current === location) return;
+
+    const kept = keepsPreviousData && location.prevLocation?.pathname === location.pathname;
+    interactiveLocation.current = kept || status === 'optimistic' ? location : null;
+    // An optimistic return needs its initial restore. A kept query never left the page.
+    if (!kept && route.options.scrollRestoration)
       restoreScrollNow({ resetIfUnsaved: true });
   }, [route, restoreKey, location, status, keepsPreviousData]);
   return null;
