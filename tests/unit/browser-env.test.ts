@@ -36,6 +36,16 @@ describe('browserEnv location and history', () => {
     expect(window.history.state).toBeNull();
   });
 
+  it('keeps a native fragment on a same-URL replace', () => {
+    window.history.replaceState(null, '', '/docs?q=1#install');
+    browserEnv.replace('/docs?q=1', { page: 2 });
+    expect(window.location.hash).toBe('#install');
+    expect(window.history.state).toEqual({ page: 2 });
+
+    browserEnv.replace('/other', null);
+    expect(window.location.hash).toBe('');
+  });
+
   it('notifies popstate subscribers until unsubscribed', () => {
     const listener = vi.fn();
     const off = browserEnv.onPopState(listener);

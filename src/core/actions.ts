@@ -771,8 +771,14 @@ export const prefetch = (
     queue.tasks.push({ run, resolve });
     drainPrefetchQueue(queue);
   });
+let lastPopHash = '';
+const readEnvHash = (env: RouterEnv) => env.hash?.() ?? '';
+
 export const handlePopState = () => {
   const env = getRouterEnv();
+  const hash = readEnvHash(env);
+  const previousHash = lastPopHash;
+  lastPopHash = hash;
   const index = env.historyIndex?.();
   const expected = suppressPopstateRef.current;
   if (expected) {
@@ -795,6 +801,21 @@ export const handlePopState = () => {
       index === undefined ||
       bypass.expectedIndex === index);
   if (confirmed) confirmedPopBypassRef.current = undefined;
+  // Native anchors also emit popstate. Track the new position for blocker
+  // compensation, but leave scrolling and routing to the browser on a
+  // fragment-only move between two state-less entries of the same URL.
+  const committedLocation = committedLocationRef.current;
+  if (
+    previousHash !== hash &&
+    !confirmed &&
+    committedLocation &&
+    `${committedLocation.pathname}${committedLocation.search}` === `${pathname}${search}` &&
+    committedLocation.state == null &&
+    state == null
+  ) {
+    committedHistoryIndexRef.current = index;
+    return;
+  }
   const from = committedHistoryIndexRef.current;
   const delta = from === undefined || index === undefined ? undefined : from - index;
   const traversalDelta = delta === undefined ? undefined : -delta;
@@ -834,6 +855,7 @@ const popStateSubscriptions = new WeakMap<RouterEnv, { users: number; unsubscrib
 export const subscribeToPopState = (env: RouterEnv) => {
   let subscription = popStateSubscriptions.get(env);
   if (!subscription) {
+    lastPopHash = readEnvHash(env);
     subscription = {
       users: 0,
       unsubscribe: env.onPopState(() => {
@@ -950,6 +972,7 @@ export const resetRouterState = () => {
   navigationSeqRef.current++;
   committedLocationRef.current = undefined;
   committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
+  lastPopHash = readEnvHash(getRouterEnv());
   snapshotRef.current = {
     location: initialLocation(),
     status: "idle",

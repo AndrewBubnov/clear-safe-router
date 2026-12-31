@@ -34,6 +34,7 @@ export const browserEnv: RouterEnv = {
     state: window.history.state,
   }),
   currentUrl,
+  hash: () => window.location.hash,
   push: (url, state) => {
     rememberCurrentEntry();
     window.history.pushState(state ?? null, '', url);
@@ -41,7 +42,9 @@ export const browserEnv: RouterEnv = {
   },
   replace: (url, state) => {
     rememberCurrentEntry();
-    window.history.replaceState(state ?? null, '', url);
+    const { pathname, search, hash } = window.location;
+    // The router only owns pathname + search. Keep a native anchor on a same-URL commit.
+    window.history.replaceState(state ?? null, '', url === pathname + search ? url + hash : url);
     knownUrls[knownIndex] = currentUrl();
   },
   back: () => window.history.back(),

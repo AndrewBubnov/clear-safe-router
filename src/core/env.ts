@@ -25,6 +25,9 @@ export interface RouterEnv {
   currentLocation(): { pathname: string; search: string; state: unknown };
   /** Current URL as `pathname + search` (popstate revert checks). */
   currentUrl(): string;
+  /** Current URL fragment, including the leading '#'. Optional: when absent,
+   * anchor-only history moves are routed like any other popstate. */
+  hash?(): string;
   push(url: string, state: unknown): void;
   replace(url: string, state: unknown): void;
   /** Traverses history backwards/forwards. Contract: a traversal must end with
@@ -67,6 +70,7 @@ const stubUnsubscribe = () => {};
 export const nullEnv: RouterEnv = {
   currentLocation: () => ({ pathname: '/', search: '', state: null }),
   currentUrl: () => '/',
+  hash: () => '',
   push: () => {},
   replace: () => {},
   back: () => {},

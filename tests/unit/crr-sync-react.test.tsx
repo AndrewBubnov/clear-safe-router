@@ -115,6 +115,41 @@ describe('CRR 3.2.1–4.0.0 React adapter sync', () => {
     expect(prefetchSpy).not.toHaveBeenCalled();
   });
 
+  it('preserves the fragment on initial commit', async () => {
+    window.history.replaceState(null, '', '/docs?q=1#install');
+    const tree = root([node('/docs', '/docs', { component: () => <div>Docs</div> })]);
+    setRouterConfig(tree);
+    render(<Router routes={tree} />);
+    await screen.findByText('Docs');
+    expect(window.location.hash).toBe('#install');
+  });
+
+  it('leaves anchor changes to the browser but processes same-path state traversal', async () => {
+    const beforeLoad = vi.fn();
+    const tree = root([
+      node('/guide', '/guide', { beforeLoad, component: () => <div>Guide</div> }),
+    ]);
+    window.history.replaceState(null, '', '/guide');
+    setRouterConfig(tree);
+    render(<Router routes={tree} />);
+    await screen.findByText('Guide');
+    beforeLoad.mockClear();
+    const land = (state: unknown, url: string) =>
+      act(async () => {
+        window.history.pushState(state, '', url);
+        window.dispatchEvent(new PopStateEvent('popstate', { state }));
+      });
+
+    await land(null, '/guide#example');
+    expect(beforeLoad).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#example');
+    await land({ page: 2 }, '/guide#another');
+    expect(beforeLoad).toHaveBeenCalledOnce();
+    expect(window.history.state).toEqual({ page: 2 });
+    await land(null, '/guide#another');
+    expect(beforeLoad).toHaveBeenCalledTimes(2);
+  });
+
   it('useSubmitAction skips stale callbacks and does not reset the form on a stale success', async () => {
     let releaseFirst!: () => void;
     const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });

@@ -127,6 +127,7 @@ export const createMemoryEnv = (
     },
     currentLocation: () => ({ ...current() }),
     currentUrl: () => `${current().pathname}${current().search}`,
+    hash: () => '',
     push: (url, state) => {
       entries.splice(index + 1);
       entries.push(parse(url, state));
