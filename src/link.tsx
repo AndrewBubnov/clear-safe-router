@@ -72,11 +72,14 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     return isMobile() ? 'viewport' : 'hover';
   };
   const strategy = useSyncExternalStore(subscribeToDefaultPrefetch, resolveStrategy, resolveStrategy);
+  // `resolved` is rebuilt every render; the effects below key on its stable
+  // projections (`targetPath`/`external`) instead of the object identity.
+  const hasTarget = resolved !== null;
   useEffect(() => {
     // An unresolvable target has no path to prefetch: targetPath is "" here,
     // and prefetching it would run the root index guards/loaders for a link
     // that renders disabled.
-    if (!resolved || external) return;
+    if (!hasTarget || external) return;
     if (strategy === 'render') {
       // The effect owns the render-prefetch attempt: teardown (unmount or a
       // changed target) aborts the in-flight guard/loader work.
@@ -105,15 +108,15 @@ export const Link = <To extends RouteId = NonRoot<RouteId>, El extends HTMLEleme
     });
     observer.observe(element);
     return () => { window.clearTimeout(dwellTimer); controller?.abort(); observer.disconnect(); };
-  }, [strategy, targetPath]);
+  }, [strategy, targetPath, external, hasTarget]);
   // Depend on targetPath (stable string), not the resolved object identity:
   // resolved is rebuilt every render, and depending on it ran this cleanup
   // on every parent re-render - cancelling a pending hover timer that no
   // future mouseEnter would re-arm.
   useEffect(() => {
-    if (!resolved || external || strategy !== 'hover') return;
+    if (!hasTarget || external || strategy !== 'hover') return;
     return () => { if (hoverTimeout.current) window.clearTimeout(hoverTimeout.current); };
-  }, [strategy, targetPath, external]);
+  }, [strategy, targetPath, external, hasTarget]);
   const onClick: MouseEventHandler<HTMLAnchorElement> = async event => {
     onClickProp?.(event);
     if (!resolved) { event.preventDefault(); return; }

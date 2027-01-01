@@ -204,6 +204,7 @@ export const loadLocation = async (
   // Keep the committed screen so a rejected history write can roll back to it.
   const originSnapshot = snapshotGetter();
   const originData = new Map(dataStore.getState());
+  let commitFailed = false;
   let commitFailure: unknown;
   const seq = ++navigationSeqRef.current;
   activeControllerRef.current?.abort();
@@ -457,6 +458,7 @@ export const loadLocation = async (
         if (pendingCommit) await pendingCommit;
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
       } catch (error) {
+        commitFailed = true;
         commitFailure = error;
         if (seq === navigationSeqRef.current) {
           setSnapshot(originSnapshot);
@@ -504,7 +506,7 @@ export const loadLocation = async (
     schedulePolling(matches, location);
     scheduleGc(matches, location);
   } catch (error) {
-    if (commitFailure !== undefined && error === commitFailure) throw error;
+    if (commitFailed && error === commitFailure) throw error;
     if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
     if (error instanceof RedirectLoopError)
       console.error(`[clear-safe-router] ${error.message}`);
@@ -537,6 +539,7 @@ export const loadLocation = async (
         if (pendingCommit) await pendingCommit;
         if (seq !== navigationSeqRef.current || controller.signal.aborted) return { blocked: false };
       } catch (error) {
+        commitFailed = true;
         commitFailure = error;
         if (seq === navigationSeqRef.current) {
           setSnapshot(originSnapshot);

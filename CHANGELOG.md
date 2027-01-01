@@ -75,7 +75,9 @@ All notable changes to `clear-safe-router` are documented here.
   updater.
 - **Dev warnings fold away in production builds.** The React adapter reads
   bare `process.env.NODE_ENV` once at load, so consumer bundlers can fold the
-  dev-warning sites out of production bundles.
+  dev-warning sites out of production bundles. Unbundled native-ESM loads in
+  a browser without a `process` global now throw at import time instead of
+  running with warnings off.
 - **Bounded scroll storage and allocation-free LRU eviction.** `scrollMap` now
   refreshes recency on update and evicts oldest entries past
   `routerConfig.maxCacheSize`. Cache eviction computes `activeKeys` once and
