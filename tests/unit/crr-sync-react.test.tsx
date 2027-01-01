@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Link, Outlet, Router, routerRuntime, useBlocker, useSubmitAction } from '../../src/index';
+import { Link, Outlet, Router, routerRuntime, useBlocker, useNavigate, useSearchParams, useSubmitAction } from '../../src/index';
 import { resetRouterState, setRouterConfig } from '../../src/core/actions';
 import { blockerStateStore, blockedTargetStore } from '../../src/core/state';
 import type { FileRouteOptions, RouteNode } from '../../src/types';
@@ -23,7 +23,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('CRR 3.2.1–4.0.0 React adapter sync', () => {
+describe('CRR 3.2.1–4.0.4 React adapter sync', () => {
   it('useBlocker allows an escape destination when dirty and blocks only matching targets when clean', async () => {
     const tree = root([
       node('/form', '/form', { component: () => <p>form</p> }),
@@ -201,5 +201,116 @@ describe('CRR 3.2.1–4.0.0 React adapter sync', () => {
     // Stale first completion must neither fire onSuccess nor wipe the input.
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(input.value).toBe('typing-new');
+  });
+
+  it.each(['/other', '/list'])('unblocks search on %s after a superseded loader ignores abort', async (path) => {
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const Toolbar = () => {
+      const { setSearchParams } = useSearchParams();
+      const navigate = useNavigate();
+      return (
+        <>
+          <button
+            onClick={() => {
+              setSearchParams('slow', '1');
+              setSearchParams('obsolete', '1');
+            }}
+          >
+            Slow filter
+          </button>
+          <button onClick={() => { void navigate({ toRaw: `${path}?new=1` }); }}>Leave</button>
+          <button onClick={() => setSearchParams('page', '2')}>Next page</button>
+        </>
+      );
+    };
+    const tree = root([
+      node('/list', '/list', {
+        component: () => <p>List</p>,
+        loader: ({ location }: { location: { search: string } }) => (location.search === '?slow=1' ? slow : 'ready'),
+      }),
+      node('/other', '/other', { component: () => <p>Other</p> }),
+    ]);
+    // A shared toolbar stays mounted across navigations.
+    render(<><Toolbar /><Router routes={tree} /></>);
+    window.history.replaceState(null, '', '/list');
+    await act(async () => { await routerRuntime.navigate('/list'); });
+    await screen.findByText('List');
+
+    try {
+      await act(async () => { screen.getByText('Slow filter').click(); });
+      // The slow search navigation is still pending; the old page is gone.
+      await act(async () => { screen.getByText('Leave').click(); });
+      await waitFor(() => expect(window.location.search).toBe('?new=1'));
+      await act(async () => { screen.getByText('Next page').click(); });
+      await waitFor(() => expect(window.location.search).toBe('?new=1&page=2'));
+    } finally {
+      await act(async () => { release(); });
+    }
+    expect(window.location.search).toBe('?new=1&page=2');
+  });
+
+  it.each(['sync', 'async'])('keeps queued search updates after same-path guard redirects (%s)', async (mode) => {
+    const Filter = () => {
+      const { setSearchParams } = useSearchParams();
+      return (
+        <button
+          onClick={() => {
+            setSearchParams(() => new URLSearchParams('a=1'));
+            setSearchParams('b', '2');
+          }}
+        >
+          Filter
+        </button>
+      );
+    };
+    const tree = root([
+      node('/list', '/list', {
+        component: () => <Filter />,
+        beforeLoad: async ({ location, redirect }: any) => {
+          const params = new URLSearchParams(location.search);
+          if (params.has('v')) return;
+          if (mode === 'async') await Promise.resolve();
+          params.set('v', 'list');
+          return redirect(`${location.pathname}?${params}`);
+        },
+      }),
+    ]);
+    renderAt('/list?v=list', tree);
+    const filter = await screen.findByText('Filter');
+    await act(async () => { filter.click(); });
+    await waitFor(() => expect(window.location.search).toBe('?a=1&v=list&b=2'));
+  });
+
+  it('drops sibling search updates when a guard redirects the first one to another page', async () => {
+    const Toolbar = () => {
+      const { setSearchParams } = useSearchParams();
+      return (
+        <button
+          onClick={() => {
+            setSearchParams('restricted', '1');
+            setSearchParams('page', '2');
+          }}
+        >
+          Filter
+        </button>
+      );
+    };
+    const tree = root([
+      node('/list', '/list', {
+        component: () => <p>List</p>,
+        beforeLoad: ({ location, redirect }: any) => {
+          if (location.search) return redirect('/login');
+        },
+      }),
+      node('/login', '/login', { component: () => <p>Login</p> }),
+    ]);
+    render(<><Toolbar /><Router routes={tree} /></>);
+    window.history.replaceState(null, '', '/list');
+    await act(async () => { await routerRuntime.navigate('/list'); });
+    await screen.findByText('List');
+    await act(async () => { screen.getByText('Filter').click(); });
+    await waitFor(() => expect(window.location.pathname).toBe('/login'));
+    expect(window.location.search).toBe('');
   });
 });

@@ -1004,6 +1004,12 @@ export const setupRevalidation = () => {
     offOnline();
   };
 };
+// Same-tick `setSearchParams` calls must not stack parallel navigations built
+// from the same render-stale search: each launch would race its own flight and
+// earlier intents would be lost. The chain is module-wide (sibling hook
+// instances share the one router store); chaining through the committed search
+// lets every call compose with the previous one.
+let searchParamsChain = { seq: navigationSeqRef.current, tail: Promise.resolve() };
 export const updateSearchParams = (
   keyOrUpdate: string | ((previous: URLSearchParams) => URLSearchParams),
   // Absolute form: the value (`null` deletes the key). Functional form: this
@@ -1019,31 +1025,47 @@ export const updateSearchParams = (
     typeof keyOrUpdate === "function"
       ? undefined
       : (value as string | string[] | null | undefined);
-  const previous = new URLSearchParams(snapshot().location.search);
-  const nextSearch =
-    typeof keyOrUpdate === "function"
-      ? keyOrUpdate(previous)
-      : (() => {
-          const params = new URLSearchParams(previous);
-          params.delete(keyOrUpdate);
-          if (Array.isArray(absoluteValue))
-            absoluteValue.forEach((item) => params.append(keyOrUpdate, item));
-          else if (absoluteValue !== undefined && absoluteValue !== null)
-            params.set(keyOrUpdate, absoluteValue);
-          return params;
-        })();
-  const search = nextSearch.toString();
-  const location = { ...snapshot().location, search: search ? `?${search}` : "" };
-  // Identical parameters are a no-op: the navigation would only push a
-  // duplicate history entry. Compared canonically (isSameLocation), not raw:
-  // `%20` vs `+` encoding and parameter reordering are the same parameters,
-  // and URLSearchParams serialization would otherwise invent a change.
-  if (isSameLocation(location, snapshot().location)) return;
-  // A full navigation to the same pathname with the new query: pushed (or,
-  // with `replace`, rewritten) history entry, loader re-run for the fresh
-  // pathname + search cache key. Blockers, guards, scroll, prevLocation and
-  // polling/GC re-arming are loadLocation's contract.
-  void loadLocation(location, { replace });
+  // A separate navigation or reset supersedes the whole queue, even if its
+  // loader ignores abort and never settles.
+  if (searchParamsChain.seq !== navigationSeqRef.current)
+    searchParamsChain = { seq: navigationSeqRef.current, tail: Promise.resolve() };
+  const chain = searchParamsChain;
+  const run = async () => {
+    if (chain.seq !== navigationSeqRef.current) return;
+    const previous = new URLSearchParams(snapshot().location.search);
+    const nextSearch =
+      typeof keyOrUpdate === "function"
+        ? keyOrUpdate(previous)
+        : (() => {
+            const params = new URLSearchParams(previous);
+            params.delete(keyOrUpdate);
+            if (Array.isArray(absoluteValue))
+              absoluteValue.forEach((item) => params.append(keyOrUpdate, item));
+            else if (absoluteValue !== undefined && absoluteValue !== null)
+              params.set(keyOrUpdate, absoluteValue);
+            return params;
+          })();
+    const search = nextSearch.toString();
+    const location = { ...snapshot().location, search: search ? `?${search}` : "" };
+    // Identical parameters are a no-op: the navigation would only push a
+    // duplicate history entry. Compared canonically (isSameLocation), not raw:
+    // `%20` vs `+` encoding and parameter reordering are the same parameters,
+    // and URLSearchParams serialization would otherwise invent a change.
+    if (isSameLocation(location, snapshot().location)) return;
+    // A full navigation to the same pathname with the new query: pushed (or,
+    // with `replace`, rewritten) history entry, loader re-run for the fresh
+    // pathname + search cache key. Blockers, guards, scroll, prevLocation and
+    // polling/GC re-arming are loadLocation's contract. The chain object rides
+    // along so a same-path guard redirect keeps the queue (see loadLocation).
+    await loadLocation(location, { replace, searchQueue: chain });
+  };
+  // A throwing updater must not poison the chain: on a rejected chain every
+  // later call would skip its runner and silently stop working. The API
+  // returns void, so there is no caller to throw to — log and keep the chain
+  // resolved for the next call.
+  chain.tail = chain.tail.then(run).catch((error: unknown) => {
+    console.error("[clear-safe-router] setSearchParams failed:", error);
+  });
 };
 export const updateRouteSearch = (
   id: string,

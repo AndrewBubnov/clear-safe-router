@@ -185,6 +185,10 @@ export const loadLocation = async (
     /** Original traversal delta (already negated) for a popstate attempt, so a
      * blocked traversal can be replayed by `processBlockedTarget()`. */
     traversalDelta?: number;
+    /** Queued `setSearchParams` chain ownership (see `updateSearchParams`):
+     * when present, this navigation's seq is written back so the chain follows
+     * a same-path guard redirect instead of being released as superseded. */
+    searchQueue?: { seq: number };
   } = {},
 ): Promise<{ blocked: boolean }> => {
   // Normalize to the browser spelling once, so guards, loaders, cache keys
@@ -208,6 +212,7 @@ export const loadLocation = async (
   let commitFailed = false;
   let commitFailure: unknown;
   const seq = ++navigationSeqRef.current;
+  if (options.searchQueue) options.searchQueue.seq = seq;
   activeControllerRef.current?.abort();
   const controller = new AbortController();
   activeControllerRef.current = controller;
@@ -344,6 +349,12 @@ export const loadLocation = async (
             prevLocation: { pathname: location.pathname, search: location.search },
             redirectDepth: (options.redirectDepth ?? 0) + 1,
             bypassBlocker: options.bypassBlocker,
+            // A guard can normalize the query; never carry queued filters to
+            // another page — only a same-path redirect keeps the queue.
+            searchQueue:
+              encodePathname(redirected.pathname) === nextLocation.pathname
+                ? options.searchQueue
+                : undefined,
           });
           if (result.blocked) {
             // The redirect target was blocked, so the previous screen stays.
