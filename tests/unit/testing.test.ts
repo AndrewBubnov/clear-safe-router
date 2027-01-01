@@ -243,6 +243,26 @@ describe('setupTestRouter', () => {
     await expect(handle.waitForLocation('/never', { timeout: 30 })).rejects.toThrow(/timed out/);
   });
 
+  it('normalizes raw non-ASCII URLs in the memory env and location waiters', async () => {
+    // Regression (CRR 4.0.4): createMemoryEnv seeded its first entry raw
+    // while the router navigates to the percent-encoded spelling — the
+    // first render pushed a duplicate entry. waitForLocation likewise
+    // never matched a raw target against the encoded committed location.
+    const path = '/\u0441\u0447\u0435\u0442\u0430';
+    const search = '?q=\u043f\u0440\u0438\u0432\u0435\u0442';
+    const env = createMemoryEnv(`${path}${search}`);
+    const routes = node('__root__', '/', {}, [node(path, path)]);
+    handle = setupTestRouter({ routes, env });
+
+    expect(env.entries()[0]?.pathname).toBe(encodeURI(path));
+    expect(env.entries()[0]?.search).toBe(encodeURI(search));
+
+    await navigate(env.currentLocation());
+    expect(env.entries().length).toBe(1);
+    await handle.waitForLocation(`${path}${search}`, { timeout: 200 });
+    await handle.waitForLocation({ pathname: path, search });
+  });
+
   it('waitForSnapshot surfaces a throwing predicate in the timeout error', async () => {
     handle = setupTestRouter({
       routes: node('__root__', '/', {}, [node('/', '/')]),

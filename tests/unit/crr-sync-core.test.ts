@@ -420,6 +420,27 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     expect(isSameLocation({ pathname: '/a%252Fb', search: '' }, { pathname: '/a%2Fb', search: '' })).toBe(false);
   });
 
+  it('does not duplicate history or reload for a repeated non-ASCII search', async () => {
+    // Regression (CRR 4.0.4): pathname was normalized to the browser spelling
+    // but search was compared raw — '?q=привет' never equaled the browser's
+    // percent-encoded form, so every repeat navigate pushed a new entry and
+    // re-ran the loader.
+    const loader = vi.fn(async () => 'results');
+    const env = createMemoryEnv('/');
+    const routes = node('__root__', '/', {}, [
+      node('/s', '/s', { loader, staleTime: 60000 }),
+    ]);
+    handle = setupTestRouter({ routes, env });
+
+    await navigate({ pathname: '/s', search: '?q=\u043f\u0440\u0438\u0432\u0435\u0442' });
+    const length = env.entries().length;
+    await navigate({ pathname: '/s', search: '?q=\u043f\u0440\u0438\u0432\u0435\u0442' });
+    await navigate({ pathname: '/s', search: '?q=%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82' });
+
+    expect(loader).toHaveBeenCalledOnce();
+    expect(env.entries().length).toBe(length);
+  });
+
   it('matches static Unicode routes on reload and reuses the browser entry', async () => {
     const path = '/счета';
     const env = createMemoryEnv(encodeURI(path));

@@ -16,7 +16,7 @@ import {
   type EnvScrollElement,
   type RouterEnv,
 } from './core/env';
-import { isSameLocation, splitLocation } from './core/match';
+import { encodePathname, encodeSearch, isSameLocation, splitLocation } from './core/match';
 import { contextStore, snapshot, subscribe } from './core/state';
 import type { RouteNode, RouterSnapshot } from './core/types';
 
@@ -68,8 +68,11 @@ export const createMemoryEnv = (
   options: CreateMemoryEnvOptions = {},
 ): MemoryRouterEnv => {
   const parse = (url: string, state: unknown): MemoryHistoryEntry => {
+    // Normalize to the browser spelling (like navigate does): the router
+    // stores paths/search percent-encoded, so a raw initial entry would
+    // never compare equal and the first render would push a duplicate.
     const { pathname, search } = splitLocation(url);
-    return { pathname, search, state: state ?? null };
+    return { pathname: encodePathname(pathname), search: encodeSearch(search), state: state ?? null };
   };
   const entries: MemoryHistoryEntry[] = [parse(initialUrl, null)];
   const logArr: string[] = [];
@@ -239,10 +242,16 @@ const createSnapshotWaiters = (signal?: AbortSignal) => {
     location: string | { pathname: string; search?: string },
     options?: WaitForSnapshotOptions,
   ) => {
+    // The router stores locations percent-encoded; normalize the target the
+    // same way (both argument forms) so a raw non-ASCII target waits for the
+    // page it actually opened instead of timing out.
     const target =
       typeof location === 'string'
-        ? splitLocation(location)
-        : { pathname: location.pathname, search: location.search ?? '' };
+        ? (() => {
+            const { pathname, search } = splitLocation(location);
+            return { pathname: encodePathname(pathname), search: encodeSearch(search) };
+          })()
+        : { pathname: encodePathname(location.pathname), search: encodeSearch(location.search ?? '') };
     return waitForSnapshot((current) => isSameLocation(current.location, target), options);
   };
 

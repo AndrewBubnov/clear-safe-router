@@ -47,6 +47,7 @@ import {
 } from "./cache";
 import {
   encodePathname,
+  encodeSearch,
   flatten,
   formatSearch,
   matchRoutes,
@@ -695,6 +696,7 @@ const runPrefetch = async (
         : resolveTarget(target);
   if (isSameLocation(location, snapshot().location)) return;
   location.pathname = encodePathname(location.pathname);
+  location.search = encodeSearch(location.search);
   const matches = matchRoutes(location.pathname, location, routesRef.current);
   // Guards run before prefetch loaders: a protected route is never prefetched,
   // so its data cannot end up cached without authorization. The guard chain's
