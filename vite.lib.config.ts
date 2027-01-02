@@ -1,12 +1,33 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import { minifySync } from 'oxc-minify';
+
+// Minify the published bundle with oxc (CRR 4.0.1). Vite 5 has no built-in
+// 'oxc' minifier (that arrived with Vite 8/rolldown), so this runs as a
+// Rollup generateBundle hook instead — devDependency only, never shipped to
+// consumers. Vite's own esbuild pass is disabled below to avoid a second,
+// weaker minification of the same chunks.
+const oxcMinify = (): Plugin => ({
+  name: 'csr-oxc-minify',
+  generateBundle(_options, bundle) {
+    for (const [fileName, chunk] of Object.entries(bundle)) {
+      if (chunk.type !== 'chunk' || !fileName.endsWith('.js')) continue;
+      const result = minifySync(fileName, chunk.code, { module: true });
+      if (result.errors.length > 0) {
+        this.error(`oxc-minify failed for ${fileName}: ${JSON.stringify(result.errors)}`);
+      }
+      chunk.code = result.code;
+    }
+  },
+});
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), oxcMinify()],
   build: {
     outDir: 'dist',
     emptyOutDir: false,
+    minify: false,
     // Library build: no playground assets — the root public/ (favicon, llms.txt)
     // belongs to the playground dev server, not to the published package.
     copyPublicDir: false,

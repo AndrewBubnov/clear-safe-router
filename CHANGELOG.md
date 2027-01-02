@@ -108,6 +108,14 @@ All notable changes to `clear-safe-router` are documented here.
   dev-warning sites out of production bundles. Unbundled native-ESM loads in
   a browser without a `process` global now throw at import time instead of
   running with warnings off.
+- **The published bundle is minified with oxc.** The library build now
+  minifies with oxc (`oxc-minify`, wired as a Rollup `generateBundle` hook
+  because this repo still builds on Vite 5, which has no built-in oxc
+  minifier). This shrinks the npm tarball with no effect on consumer
+  bundles — consumers minify the library themselves either way. Measured
+  on this build: the JS entries drop ~35% raw (85.9 → 55.9 KB) and ~25%
+  gzip (26.9 → 20.2 KB); the packed tarball's unpacked size drops from
+  ~416 KB to ~386 KB.
 - **Bounded scroll storage and allocation-free LRU eviction.** `scrollMap` now
   refreshes recency on update and evicts oldest entries past
   `routerConfig.maxCacheSize`. Cache eviction computes `activeKeys` once and
