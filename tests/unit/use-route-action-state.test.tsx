@@ -216,13 +216,31 @@ describe('route action submission dedupe', () => {
 });
 
 describe('useSubmitAction callback and race handling', () => {
-  it('a throwing onSuccess does not turn a successful action into an error', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('a throwing onSuccess propagates without turning a successful action into an error', async () => {
+    // CRR 3e5318e: the mutation already succeeded, so a throwing onSuccess
+    // rejects the caller's promise instead of being logged and swallowed —
+    // and it must never be reported as a failed action (error state).
+    const callbackError = new Error('analytics down');
+    const onError = vi.fn();
+    let caught: unknown;
+    let resolved = false;
     const Caller = () => {
       const { submit, data, error, isSubmitting } = useSubmitAction('save', {
-        onSuccess: () => { throw new Error('analytics down'); },
+        onSuccess: () => { throw callbackError; },
+        onError,
       });
-      return <button onClick={() => { void submit({}); }}>data:{data ? String(data) : 'none'}|error:{error ? 'yes' : 'no'}|busy:{String(isSubmitting)}</button>;
+      return (
+        <button
+          onClick={() => {
+            void submit({}).then(
+              () => { resolved = true; },
+              (e) => { caught = e; },
+            );
+          }}
+        >
+          data:{data ? String(data) : 'none'}|error:{error ? 'yes' : 'no'}|busy:{String(isSubmitting)}
+        </button>
+      );
     };
     const tree = root([
       node('/items', '/items', {
@@ -233,6 +251,9 @@ describe('useSubmitAction callback and race handling', () => {
     renderAt('/items', tree);
     await act(async () => { screen.getByRole('button').click(); });
     await waitFor(() => expect(screen.getByRole('button').textContent).toContain('data:ok'));
+    await waitFor(() => expect(caught).toBe(callbackError));
+    expect(resolved).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
     expect(screen.getByRole('button').textContent).toContain('error:no');
     expect(screen.getByRole('button').textContent).toContain('busy:false');
   });

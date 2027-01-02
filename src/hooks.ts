@@ -289,20 +289,17 @@ export const useSubmitAction = (
       return { data: null, error: normalized, current: isCurrent() };
     }
     activeCountRef.current--;
-    if (isCurrent()) {
+    const current = isCurrent();
+    if (current) {
       // Function result is legal action data — do not let React execute it.
       setData(() => result);
-      // Outside the action try/catch: a throwing onSuccess (e.g. analytics)
-      // must not be misreported as an action error or skip the autoReset that
-      // onSubmit derives from this result.
-      try {
-        options.onSuccess?.(result);
-      } catch (callbackError) {
-        console.error("[clear-safe-router] useSubmitAction onSuccess failed:", callbackError);
-      }
     }
     if (activeCountRef.current === 0) setIsSubmitting(false);
-    return { data: result, error: null as Error | null, current: isCurrent() };
+    // CRR 3e5318e: a throwing onSuccess propagates to the caller instead of
+    // being swallowed — the mutation already succeeded (and invalidated),
+    // so the failure must not be misreported as an action error either.
+    if (current) options.onSuccess?.(result);
+    return { data: result, error: null as Error | null, current };
   };
   const submit = async (input: Record<string, unknown>) => {
     const { data: resultData, error: resultError } = await submitInternal(input);
