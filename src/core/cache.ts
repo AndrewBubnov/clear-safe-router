@@ -197,6 +197,19 @@ export const runLoader = (
     },
   };
   let attempts = 0;
+  // Was the cached entry GC-armed when this flight started? Invalidate parks
+  // the timer for the flight's duration; if the flight is interrupted before
+  // rewriting the entry, the finally re-arms it so the entry still expires on
+  // schedule instead of leaking to LRU (CRR 4ae3a39).
+  //
+  // The parked entry itself is captured, not just its armed-ness: the flight
+  // starts after invalidate parked the timer, so `cache.get(key)?.timer` is
+  // already undefined at this point. A GC-able survivor is the same entry
+  // object still cached with `gcTime` set and no timer; a rewritten or
+  // replaced entry never qualifies (its own arming already ran or will).
+  const parkedEntry = cache.get(key);
+  const entryWasArmed = !!parkedEntry?.gcTime;
+  let entryRewritten = false;
   const work = async (requestSignal: AbortSignal): Promise<unknown> => {
     attempts++;
     try {
@@ -213,6 +226,7 @@ export const runLoader = (
       });
       if (requestSignal.aborted || flights.get(key)?.token !== token)
         return SUPERSEDED;
+      entryRewritten = true;
       const previous = cache.get(key);
       if (previous?.timer) clearTimeout(previous.timer);
       const staleTime =
@@ -247,11 +261,29 @@ export const runLoader = (
       if (requestSignal.aborted || flights.get(key)?.token !== token)
         return SUPERSEDED;
       const normalized = toError(error);
-      const retry = match.route.options.retry ?? routerConfig.defaultRetry;
-      const count = typeof retry === "number" ? retry : retry?.count ?? 0;
-      const delay = typeof retry === "number" ? 0 : retry?.delay ?? 0;
+      // Field-merge (CRR getRetry): a route-level retry replaces count/delay,
+      // while shouldRetry falls back to the global predicate when omitted.
+      const routeRetry = match.route.options.retry;
+      const globalRetry = routerConfig.defaultRetry;
+      const count =
+        routeRetry !== undefined
+          ? typeof routeRetry === "number"
+            ? routeRetry
+            : routeRetry.count ?? 0
+          : typeof globalRetry === "number"
+            ? globalRetry
+            : globalRetry?.count ?? 0;
+      const delay =
+        routeRetry !== undefined
+          ? typeof routeRetry === "number"
+            ? 0
+            : routeRetry.delay ?? 0
+          : typeof globalRetry === "number"
+            ? 0
+            : globalRetry?.delay ?? 0;
       const shouldRetry =
-        typeof retry === "object" ? retry?.shouldRetry : undefined;
+        (typeof routeRetry === "object" ? routeRetry?.shouldRetry : undefined) ??
+        (typeof globalRetry === "object" ? globalRetry?.shouldRetry : undefined);
       let retryAllowed = attempts <= count;
       if (retryAllowed && shouldRetry) {
         try {
@@ -293,6 +325,12 @@ export const runLoader = (
       flights.delete(key);
       emit();
     }
+    // Interrupted before rewriting: the parked GC-able entry must not be left
+    // immortal — re-arm from now so it still expires on schedule. Runs even
+    // when this flight was already evicted from `flights` by the abort path
+    // (onFlightAbort deletes the record before the promise settles).
+    if (entryWasArmed && !entryRewritten && cache.get(key) === parkedEntry)
+      syncEntryGc(key, parkedEntry!);
   });
   emit();
   return flight.promise;

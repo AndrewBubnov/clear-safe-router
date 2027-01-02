@@ -11,9 +11,9 @@ import {
   snapshot,
 } from '../../src/core';
 import { isSameLocation, matchesPath } from '../../src/core/match';
-import { runLoader } from '../../src/core/cache';
+import { runLoader, SUPERSEDED } from '../../src/core/cache';
 import { captureScroll } from '../../src/core/scroll';
-import { blockerEvaluatorRef, cache, scrollMap } from '../../src/core/state';
+import { blockerEvaluatorRef, cache, flights, scrollMap } from '../../src/core/state';
 import { loadLocation } from '../../src/core/navigate';
 import { createMemoryEnv, setupTestRouter } from '../../src/testing';
 import type { RouteMatch, RouteNode } from '../../src/core/types';
@@ -92,6 +92,102 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
       (err: unknown) => err instanceof Error && err.message === 'false',
     );
     expect(loader).toHaveBeenCalledTimes(1);
+  });
+
+  it('inherits shouldRetry from defaultRetry when the route retry omits it (field merge)', async () => {
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes: node('__root__', '/'), env });
+    configureRouter({
+      defaultRetry: {
+        count: 3,
+        delay: 0,
+        shouldRetry: (error) => error.message !== 'fatal',
+      },
+    });
+
+    const loader = vi.fn().mockRejectedValue(new Error('fatal'));
+    const match = matchFor({
+      loader,
+      // Route-level count replaces the global one; the omitted predicate must
+      // still inherit, so the 'fatal' failure stops at one attempt.
+      retry: { count: 5 },
+    });
+    await expect(runLoader(match, { pathname: '/test', search: '' }, new AbortController().signal)).rejects.toThrow('fatal');
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // The route-level predicate wins over the inherited one when present.
+    const retrying = vi.fn(async () => 'recovered');
+    const retriedMatch = matchFor({
+      loader: retrying,
+      retry: { count: 2, delay: 0, shouldRetry: () => true },
+    });
+    // 'fatal' is the only rejection shape here; use a loader that fails once
+    // then succeeds to prove the route predicate (not the global one) ran.
+    const flaky = vi.fn().mockRejectedValueOnce(new Error('fatal')).mockResolvedValue('recovered');
+    const flakyMatch = matchFor({
+      loader: flaky,
+      retry: { count: 2, delay: 0, shouldRetry: () => true },
+    });
+    await expect(
+      runLoader(flakyMatch, { pathname: '/test', search: '' }, new AbortController().signal, true),
+    ).resolves.toBe('recovered');
+    expect(flaky).toHaveBeenCalledTimes(2);
+    expect(retriedMatch.route.options.loader).toBe(retrying);
+  });
+
+  it('re-arms GC when an interrupted invalidate refresh never rewrites the entry', async () => {
+    vi.useFakeTimers();
+    let releaseRefresh!: (value: string) => void;
+    const refresh = new Promise<string>((resolve) => { releaseRefresh = resolve; });
+    const loader = vi.fn()
+      .mockResolvedValueOnce('v1')
+      .mockReturnValue(refresh);
+    const routes = node('__root__', '/', {}, [
+      node('/item', '/item', { loader, gcTime: 5000 }),
+      node('/other', '/other'),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/item');
+    // Leaving the route arms its GC timer.
+    await navigate('/other');
+    const key = '/item|/item';
+    const armed = cache.get(key);
+    expect(armed?.timer).toBeDefined();
+
+    // Invalidate parks the timer and starts a refresh. Aborting the flight
+    // mid-refresh (a navigation takeover does exactly this) interrupts it
+    // before any rewrite lands — the parked entry must not be left
+    // timer-less and immortal.
+    const match: RouteMatch = {
+      route: node('/item', '/item', { loader, gcTime: 5000 }),
+      params: {},
+    };
+    const controller = new AbortController();
+    const pending = runLoader(
+      match,
+      { pathname: '/item', search: '' },
+      controller.signal,
+      true,
+      'invalidate',
+    );
+    expect(cache.get(key)?.timer).toBeDefined();
+    cache.get(key)!.timer = undefined;
+    expect(flights.get(key)).toBeDefined();
+    controller.abort();
+    releaseRefresh('discarded');
+    await expect(pending).resolves.toBe(SUPERSEDED);
+
+    // The interrupted refresh must not leave the survivor immortal: GC is
+    // armed again and the entry expires on schedule.
+    const survivor = cache.get(key);
+    expect(survivor?.value).toBe('v1');
+    expect(survivor?.timer).toBeDefined();
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(cache.has(key)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cache.has(key)).toBe(false);
   });
 
   it('bounds scrollMap to maxCacheSize and refreshes entry recency', () => {
