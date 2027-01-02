@@ -188,6 +188,10 @@ describe('headless core (memory env, node runtime)', () => {
     await navigate('/list?sort=price&sort=rating');
     updateSearchParams('sort', ['rating', 'price']);
 
+    // The search queue runs on a microtask chain (same-tick composition), so
+    // the status alone is already true from the first navigation — wait for
+    // the reordered search itself to land.
+    await vi.waitFor(() => expect(env.currentLocation().search).toBe('?sort=rating&sort=price'));
     await vi.waitFor(() => expect(snapshot().status).toBe('active'));
     expect(env.currentLocation().search).toBe('?sort=rating&sort=price');
     expect([...snapshot().data.values()]).toContainEqual(['rating', 'price']);
