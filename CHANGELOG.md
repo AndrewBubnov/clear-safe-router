@@ -14,9 +14,11 @@ All notable changes to `clear-safe-router` are documented here.
   re-subscribed when the prop changes — so tests and embedded hosts can run a
   mounted `<Router>` without touching `window.location`.
 - **Per-failure retry predicate (`shouldRetry`).** The object form of `Retry`
-  now accepts `shouldRetry?: (error: Error, attempt: number) => boolean`.
-  Returning `false` — or throwing from the predicate — stops retrying that
-  failure immediately (for example, skipping retries on 401/403/404).
+  now accepts `shouldRetry?: (error: Error, attempt: number) => boolean`
+  (and `delay` is optional). Returning `false` — or throwing from the
+  predicate — stops retrying that failure immediately (for example, skipping
+  retries on 401/403/404). A route-level retry replaces `count`/`delay`,
+  while an omitted `shouldRetry` inherits the predicate from `defaultRetry`.
 
 ### Breaking changes
 
@@ -31,6 +33,34 @@ All notable changes to `clear-safe-router` are documented here.
 
 ### Fixed
 
+- **A blocked redirect restores the committed page over a pending load.**
+  When a guard redirects to a blocked target while another navigation is
+  pending, the pending screen rolls back to the last committed snapshot
+  instead of stranding on `pending`; the guarded loader never runs. Commits
+  now record the last committed snapshot explicitly for this rollback.
+- **Interrupted refreshes re-arm GC.** An `invalidate()` whose refresh is
+  aborted before rewriting its entry re-arms the parked GC timer, so the
+  surviving entry still expires on schedule instead of leaking until LRU
+  eviction.
+- **A failed background refresh keeps the displayed page.** Displayed-ness
+  is judged by screen status, not the data value: a loader that resolved
+  `null` is a successful display, so `invalidate()` keeps the page
+  `active` (error recorded) instead of swapping it to the error view.
+  `invalidate()` results now always carry `data`/`error` (`null` when
+  nothing ran, e.g. a loaderless route).
+- **Queued search updates survive same-path redirects and die on
+  supersede.** `setSearchParams` calls chain through the committed search
+  so same-tick bursts compose; a separate navigation or reset releases the
+  queue even if its loader ignores abort, while a guard redirect to the
+  same pathname keeps the queue (filters are never carried to another page).
+- **Non-ASCII search shares the browser spelling.** `search` is percent-
+  encoded like `pathname` at every entry point, and memory-env seeding /
+  `waitForLocation` normalize the same way — repeated navigations no
+  longer push duplicate history entries or re-run loaders.
+- **A throwing `useSubmitAction` `onSuccess` rejects the call.** The
+  mutation already succeeded and invalidated, so the callback error now
+  propagates to the caller instead of being logged and swallowed — without
+  being misreported as a failed action.
 - **Polling resumes when a navigation restores the previous screen.** A failed
   history write or a blocked guard redirect keeps the previous screen and
   re-arms its poll timer.
