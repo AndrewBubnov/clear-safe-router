@@ -109,7 +109,10 @@ describe('invalidate during a pending navigation', () => {
     failNext = true;
     await invalidate('/item');
     expect(loader).toHaveBeenCalledTimes(2);
-    expect(snapshot().status).toBe('error');
+    // CRR 25a847f: a failed background refresh keeps the displayed page
+    // `active` (the error is recorded alongside the kept data).
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().errors.get('/item')?.message).toBe('revalidation failed');
 
     // Same turn, chained await: the retry must not ride the failed run.
     await invalidate('/item');

@@ -273,7 +273,12 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
 
     failNext = true;
     await invalidate('/items');
-    expect(snapshot().status).toBe('error');
+    // Per CRR 25a847f a failed background refresh keeps the displayed page
+    // `active` (error recorded); the stale demotion below is what lets
+    // `staleOnly` recover it.
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().errors.get('/items')?.message).toBe('offline');
+    expect(snapshot().data.get('/items|/items')).toBe('v1');
     expect(cache.get('/items|/items')?.staleTime).toBe(0);
 
     failNext = false;
@@ -486,6 +491,94 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     }
 
     expect(snapshot()).toMatchObject({ status: 'active', location: { pathname: '/home' } });
+  });
+
+  it('keeps interrupted navigation targets out of scroll history', async () => {
+    // CRR 515a599 already holds in CSR by construction: captureScroll runs
+    // at navigation start for the committed location only (src/core/navigate.ts),
+    // never for the pending target. Pin it: /a scrolled, slow /b interrupted
+    // by /c — scroll must stay recorded for /a and never appear for /b.
+    let release!: (value: string) => void;
+    const slow = new Promise<string>((resolve) => { release = resolve; });
+    const routes = node('__root__', '/', {}, [
+      node('/a', '/a', { loader: async () => 'a', gcTime: 5000, scrollRestoration: true }),
+      node('/b', '/b', { loader: () => slow, scrollRestoration: true }),
+      node('/c', '/c'),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/a');
+    env.scrollTo({ top: 320, left: 0 });
+    const pending = navigate('/b');
+    await navigate('/c');
+    release('b-data');
+    await pending;
+
+    expect(scrollMap.has('/a')).toBe(true);
+    expect(scrollMap.has('/b')).toBe(false);
+  });
+
+  it('keeps a successfully displayed null when a background revalidation fails', async () => {
+    // CRR 25a847f: a loader resolving null is a legal success — the screen
+    // is displayed, so a failed background refresh must keep `active`
+    // instead of swapping to the error view.
+    const loadError = new Error('refetch failed');
+    const loader = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockRejectedValue(loadError);
+    const routes = node('__root__', '/', {}, [
+      node('/users', '/users', { loader }),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/users');
+    expect(snapshot().status).toBe('active');
+
+    await invalidate('/users');
+    expect(snapshot().status).toBe('active');
+    expect(snapshot().errors.get('/users')).toBe(loadError);
+    // The displayed (null) value survives; the snapshot data map holds the
+    // route's key with the error recorded alongside.
+    expect(snapshot().data.has('/users|/users')).toBe(true);
+  });
+
+  it('returns data/error fields for loaderless invalidate targets', async () => {
+    // CRR 44f5ade: every result carries the declared shape, even when
+    // nothing ran.
+    const routes = node('__root__', '/', {}, [
+      node('/about', '/about'),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/about');
+    const results = await invalidate('/about');
+    expect(results).toEqual([{ path: '/about', data: null, error: null }]);
+  });
+
+  it('evicts all excess entries on the next write after maxCacheSize is lowered', async () => {
+    // CRR 88313bf already holds in CSR by construction (evict() loops while
+    // size > max). Pin it through the public navigate path.
+    const routes = node('__root__', '/', {}, [
+      node('/a', '/a', { loader: async () => 'a' }),
+      node('/b', '/b', { loader: async () => 'b' }),
+      node('/c', '/c', { loader: async () => 'c' }),
+      node('/d', '/d', { loader: async () => 'd' }),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env, maxCacheSize: 3 });
+
+    await navigate('/a');
+    await navigate('/b');
+    await navigate('/c');
+    expect(cache.size).toBe(3);
+
+    configureRouter({ maxCacheSize: 1 });
+    await navigate('/d');
+    expect(cache.size).toBeLessThanOrEqual(1);
+    expect(cache.has('/d|/d')).toBe(true);
   });
 
   it('restores the committed screen when history rejects navigation', async () => {

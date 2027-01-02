@@ -484,7 +484,9 @@ const revalidateLocations = async (
         }
         results.push({
           path: `${location.pathname}${location.search}`,
-          data: value,
+          // Loaderless routes resolve `undefined`; normalize to null so the
+          // returned shape always matches InvalidateResult (CRR 44f5ade).
+          data: match.route.options.loader ? value : null,
           error: null,
         });
         // The navigation owns the screen while it is pending: the snapshot's
@@ -532,10 +534,20 @@ const revalidateLocations = async (
         if (startSeq !== navigationSeqRef.current) continue;
         if (snapshot().status === "pending") continue;
         if (!isSameLocation(location, snapshot().location)) continue;
+        // Whether data is displayed is a property of the screen state, not
+        // of the value (CRR 25a847f): a loader resolving null is a successful
+        // display, so a failed background refresh keeps the page `active`
+        // (error recorded) instead of swapping it to the error view. Only a
+        // failure with nothing displayed (error screen) commits `error`.
+        const hasDisplayedData = snapshot().status === "active";
         updateSnapshot((previous) => {
           const errors = new Map(previous.errors);
           errors.set(match.route.id, normalized);
-          return { ...previous, errors, status: "error" as const };
+          return {
+            ...previous,
+            errors,
+            status: hasDisplayedData ? previous.status : ("error" as const),
+          };
         });
         emitSnapshot();
       }
