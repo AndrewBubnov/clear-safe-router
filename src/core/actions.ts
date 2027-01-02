@@ -23,6 +23,7 @@ import {
   loaderErrors,
   beforeLoadErrors,
   committedLocationRef,
+  lastCommittedSnapshotRef,
   committedHistoryIndexRef,
   navigationSeqRef,
   routeErrors,
@@ -973,6 +974,7 @@ export const resetRouterState = () => {
   routesRef.current = undefined;
   navigationSeqRef.current++;
   committedLocationRef.current = undefined;
+  lastCommittedSnapshotRef.current = undefined;
   committedHistoryIndexRef.current = getRouterEnv().historyIndex?.();
   lastPopHash = readEnvHash(getRouterEnv());
   snapshotRef.current = {

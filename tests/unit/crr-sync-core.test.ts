@@ -425,6 +425,69 @@ describe('CRR 3.2.1–4.0.0 core sync', () => {
     expect(snapshot().location.pathname).toBe('/a');
   });
 
+  it('does not run the guarded loader when the guard redirect target is blocked', async () => {
+    // CRR 90c754b: a redirect normally supersedes its originator via the
+    // nested navigation's sequence bump — but a BLOCKED nested navigation
+    // returns before bumping, so the originator must still stop.
+    const vaultLoader = vi.fn(async () => 'private data');
+    const routes = node('__root__', '/', {}, [
+      node('/home', '/home'),
+      node('/vault', '/vault', {
+        loader: vaultLoader,
+        beforeLoad: ({ redirect }: { redirect: (to: string) => never }) => redirect('/login'),
+      }),
+      node('/login', '/login'),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/home');
+    blockerEvaluatorRef.current = (next) => next.pathname === '/login';
+    try {
+      const result = await loadLocation({ pathname: '/vault', search: '' });
+      expect(result.blocked).toBe(true);
+    } finally {
+      blockerEvaluatorRef.current = undefined;
+    }
+
+    expect(vaultLoader).not.toHaveBeenCalled();
+    expect(snapshot().location.pathname).toBe('/home');
+    expect(snapshot().status).toBe('active');
+  });
+
+  it('restores the committed page when a blocked redirect supersedes a pending loader', async () => {
+    // CRR fa7cbab: the /vault guard redirects to a blocked /login while a
+    // /slow navigation is pending. The pending screen must roll back to the
+    // committed /home page instead of staying pending forever.
+    let release!: (value: string) => void;
+    const slow = new Promise<string>((resolve) => { release = resolve; });
+    const routes = node('__root__', '/', {}, [
+      node('/home', '/home'),
+      node('/slow', '/slow', { loader: () => slow }),
+      node('/vault', '/vault', {
+        beforeLoad: ({ redirect }: { redirect: (to: string) => never }) => redirect('/login'),
+      }),
+      node('/login', '/login'),
+    ]);
+    const env = createMemoryEnv('/');
+    handle = setupTestRouter({ routes, env });
+
+    await navigate('/home');
+    const pending = navigate('/slow');
+    await vi.waitFor(() => expect(snapshot().status).toBe('pending'));
+
+    blockerEvaluatorRef.current = (next) => next.pathname === '/login';
+    try {
+      await loadLocation({ pathname: '/vault', search: '' });
+    } finally {
+      blockerEvaluatorRef.current = undefined;
+      release('slow-data');
+      await pending;
+    }
+
+    expect(snapshot()).toMatchObject({ status: 'active', location: { pathname: '/home' } });
+  });
+
   it('restores the committed screen when history rejects navigation', async () => {
     const base = createMemoryEnv('/');
     const error = new Error('history rejected');

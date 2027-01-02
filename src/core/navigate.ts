@@ -7,6 +7,7 @@ import {
   blockedTargetStore,
   cache,
   committedLocationRef,
+  lastCommittedSnapshotRef,
   committedHistoryIndexRef,
   confirmedPopBypassRef,
   contextStore,
@@ -83,6 +84,7 @@ const commitNow = (
     else if (url !== env.currentUrl()) env.push(url, next.location.state);
     else env.replace(url, next.location.state);
     committedLocationRef.current = next.location;
+    lastCommittedSnapshotRef.current = next;
     committedHistoryIndexRef.current = env.historyIndex?.();
     dataStore.setState(new Map(next.data));
     setSnapshot(next);
@@ -207,8 +209,19 @@ export const loadLocation = async (
     if (applyBlockerDecision(nextLocation, options)) return { blocked: true };
   }
   // Keep the committed screen so a rejected history write can roll back to it.
-  const originSnapshot = snapshotGetter();
-  const originData = new Map(dataStore.getState());
+  // CSR tracks the last committed snapshot explicitly: an interrupted
+  // (pending/optimistic) screen is never a rollback origin.
+  const currentSnapshot = snapshotGetter();
+  const originSnapshot =
+    committedLocationRef.current &&
+    currentSnapshot.status !== "active" &&
+    currentSnapshot.status !== "error"
+      ? lastCommittedSnapshotRef.current ?? currentSnapshot
+      : currentSnapshot;
+  const originData =
+    originSnapshot === currentSnapshot
+      ? new Map(dataStore.getState())
+      : new Map(originSnapshot.data);
   let commitFailed = false;
   let commitFailure: unknown;
   const seq = ++navigationSeqRef.current;
@@ -358,6 +371,15 @@ export const loadLocation = async (
           });
           if (result.blocked) {
             // The redirect target was blocked, so the previous screen stays.
+            // If this redirect superseded an interrupted (pending/optimistic)
+            // screen, no successor will commit it back: restore the origin
+            // snapshot (CRR fa7cbab) instead of stranding the pending screen.
+            const screen = snapshotGetter();
+            if (screen.status === "pending" || screen.status === "optimistic") {
+              setSnapshot(originSnapshot);
+              dataStore.setState(new Map(originData));
+              emit();
+            }
             schedulePolling(originSnapshot.matches, originSnapshot.location);
             return { blocked: true };
           }
@@ -455,6 +477,7 @@ export const loadLocation = async (
       setSnapshot(committedSnapshot);
       dataStore.setState(new Map(data));
       committedLocationRef.current = nextLocation;
+      lastCommittedSnapshotRef.current = committedSnapshot;
       getRouterEnv().replace(
         `${location.pathname}${location.search}`,
         location.state,
@@ -532,6 +555,7 @@ export const loadLocation = async (
       // failed; the next navigation's prevLocation must point here, not to the
       // page before the popstate.
       committedLocationRef.current = nextLocation;
+      lastCommittedSnapshotRef.current = errorSnapshot;
       // Re-evaluate polling even on a failed load: the old timer for the
       // previous location must not keep polling in the background.
       schedulePolling(matches, location);

@@ -50,6 +50,12 @@ export const navigationSeqRef: { current: number } = { current: 0 };
  * overwritten with the target URL during the pending phase, so guard redirects
  * can still see where the navigation actually came from. */
 export const committedLocationRef: { current: RouterLocation | undefined } = { current: undefined };
+/** The full snapshot of the last successful commit — the rollback origin when
+ * a navigation is interrupted mid-flight (CRR fa7cbab's `pendingOrigin`).
+ * Unlike `snapshot()`, it never holds a pending/optimistic screen. */
+export const lastCommittedSnapshotRef: { current: RouterSnapshot | undefined } = {
+  current: undefined,
+};
 export const committedHistoryIndexRef: { current: number | undefined } = { current: undefined };
 export const activeControllerRef: { current: AbortController | undefined } = {
   current: undefined,
